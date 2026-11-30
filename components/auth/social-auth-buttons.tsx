@@ -2,10 +2,9 @@ import { cn } from "@/lib/cn";
 
 export type SocialProvider = { provider: string; label: string };
 
-/** Simple, dependency-free wordmark for each supported provider. */
-/** The provider's own glyph. Exported so the "no password" dialog can reuse it. */
+/** The provider's own glyph. Exported so other screens can reuse it. */
 export function ProviderMark({ provider }: { provider: string }) {
-  const common = "h-4 w-4";
+  const common = "h-5 w-5";
   switch (provider) {
     case "google":
       return (
@@ -25,28 +24,42 @@ export function ProviderMark({ provider }: { provider: string }) {
     case "azure":
       return (
         <svg viewBox="0 0 24 24" className={common} aria-hidden>
-          <path fill="#F25022" d="M9.6 2 2 6.6l7.2 4.1L18 2z" />
-          <path fill="#7FBA00" d="M22 6.6 14.4 2l-1.2 8.7L22 10.8z" />
-          <path fill="#00A4EF" d="M2 17.4 9.6 22l3.6-11.3L2 17.4z" />
-          <path fill="#FFB900" d="M22 17.4 14.4 22 12 10.7l10 6.7z" />
+          <path fill="#F25022" d="M2 2h9.5v9.5H2z" />
+          <path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z" />
+          <path fill="#00A4EF" d="M2 12.5h9.5V22H2z" />
+          <path fill="#FFB900" d="M12.5 12.5H22V22h-9.5z" />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg viewBox="0 0 24 24" className={common} aria-hidden>
+          <path
+            fill="#1877F2"
+            d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"
+          />
+        </svg>
+      );
+    case "discord":
+      return (
+        <svg viewBox="0 0 24 24" className={common} aria-hidden>
+          <path
+            fill="#5865F2"
+            d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.4c1.8.5 2.6 1.1 3.5 1.9a12.5 12.5 0 0 0-10.4 0c.9-.8 1.9-1.5 3.6-1.9L11.7 3a19.8 19.8 0 0 0-4.9 1.4C3.7 9 2.9 13.5 3.3 18a19.9 19.9 0 0 0 6 3l1-1.7c-.6-.2-1.1-.5-1.6-.8l.4-.3a14.2 14.2 0 0 0 12 0l.4.3c-.5.3-1 .6-1.6.8l1 1.7a19.9 19.9 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.6zM9.5 15.2c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm5 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z"
+          />
         </svg>
       );
     default:
-      return <KeyRoundIcon />;
+      return (
+        <svg viewBox="0 0 24 24" className={common} fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+          <circle cx="7.5" cy="15.5" r="4.5" />
+          <path d="m10.7 12.3 8.3-8.3M17 6l2 2M14.5 8.5l2 2" />
+        </svg>
+      );
   }
 }
 
-function KeyRoundIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-      <circle cx="7.5" cy="15.5" r="4.5" />
-      <path d="m10.7 12.3 8.3-8.3M17 6l2 2M14.5 8.5l2 2" />
-    </svg>
-  );
-}
-
 /**
- * Social sign-in buttons.
+ * Social sign-in buttons — the ONLY way into the dashboard.
  *
  * Plain anchors rather than JS handlers: the browser follows the redirect to
  * the provider directly, which keeps the PKCE state cookie (SameSite=Lax)
@@ -55,7 +68,7 @@ function KeyRoundIcon() {
 export function SocialAuthButtons({
   providers,
   realm,
-  action = "Sign in",
+  action = "Continue",
 }: {
   providers: SocialProvider[];
   realm: "customer" | "admin";
@@ -66,30 +79,20 @@ export function SocialAuthButtons({
   const base = realm === "admin" ? "/api/admin/oauth" : "/api/auth/oauth";
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3">
-        <span className="h-px flex-1 bg-line" />
-        <span className="text-[11px] uppercase tracking-wider text-ink-subtle">
-          or {action.toLowerCase()} with
-        </span>
-        <span className="h-px flex-1 bg-line" />
-      </div>
-
-      <div className="grid gap-2">
-        {providers.map((item) => (
-          <a
-            key={item.provider}
-            href={`${base}/${item.provider}/start`}
-            className={cn(
-              "btn btn-md btn-secondary w-full",
-              "justify-center",
-            )}
-          >
-            <ProviderMark provider={item.provider} />
-            {item.label}
-          </a>
-        ))}
-      </div>
+    <div className="grid gap-2.5">
+      {providers.map((item) => (
+        <a
+          key={item.provider}
+          href={`${base}/${item.provider}/start`}
+          className={cn("btn btn-secondary h-11 w-full justify-start gap-3 px-4 text-[14px]")}
+        >
+          <ProviderMark provider={item.provider} />
+          <span className="flex-1 text-left">
+            {action} with {item.label}
+          </span>
+          <span aria-hidden className="text-ink-subtle">→</span>
+        </a>
+      ))}
     </div>
   );
 }

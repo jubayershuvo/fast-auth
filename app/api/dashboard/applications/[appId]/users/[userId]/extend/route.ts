@@ -1,6 +1,6 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { extendAppUser } from "@/lib/app-user";
-import { requireAppUser } from "@/lib/authorization";
+import { requireAppUserAccess } from "@/lib/access";
 import { extendAppUserSchema } from "@/lib/validation";
 
 /**
@@ -17,7 +17,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const { appId, userId } = await ctx.params;
-    await requireAppUser(appId, userId);
+    await requireAppUserAccess(appId, userId);
     const input = extendAppUserSchema.parse(await readJsonBody<unknown>(request));
     const user = await extendAppUser(appId, userId, input);
     return apiSuccess({ user });

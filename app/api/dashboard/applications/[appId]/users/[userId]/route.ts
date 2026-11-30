@@ -1,6 +1,6 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { deleteAppUser, getAppUser, updateAppUser } from "@/lib/app-user";
-import { requireAppUser } from "@/lib/authorization";
+import { requireAppUserAccess } from "@/lib/access";
 import { updateAppUserSchema } from "@/lib/validation";
 
 /**
@@ -19,7 +19,7 @@ type Context = RouteContext<"/api/dashboard/applications/[appId]/users/[userId]"
 export async function GET(_request: Request, ctx: Context): Promise<Response> {
   try {
     const { appId, userId } = await ctx.params;
-    await requireAppUser(appId, userId);
+    await requireAppUserAccess(appId, userId);
     const user = await getAppUser(appId, userId);
     return apiSuccess({ user });
   } catch (error) {
@@ -30,7 +30,7 @@ export async function GET(_request: Request, ctx: Context): Promise<Response> {
 export async function PATCH(request: Request, ctx: Context): Promise<Response> {
   try {
     const { appId, userId } = await ctx.params;
-    await requireAppUser(appId, userId);
+    await requireAppUserAccess(appId, userId);
     const input = updateAppUserSchema.parse(await readJsonBody<unknown>(request));
     const user = await updateAppUser(appId, userId, input);
     return apiSuccess({ user });
@@ -42,7 +42,7 @@ export async function PATCH(request: Request, ctx: Context): Promise<Response> {
 export async function DELETE(_request: Request, ctx: Context): Promise<Response> {
   try {
     const { appId, userId } = await ctx.params;
-    await requireAppUser(appId, userId);
+    await requireAppUserAccess(appId, userId);
     await deleteAppUser(appId, userId);
     return apiSuccess({ deleted: true });
   } catch (error) {

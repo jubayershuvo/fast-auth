@@ -1,6 +1,7 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { createApplication, listApplications } from "@/lib/application";
 import { requireDashboardUser } from "@/lib/authorization";
+import { listAccessibleApplications } from "@/lib/access";
 import { createApplicationSchema, type CreateApplicationInput } from "@/lib/validation";
 
 /**
@@ -13,7 +14,19 @@ export async function GET(): Promise<Response> {
   try {
     const user = await requireDashboardUser();
     const applications = await listApplications(user.id);
-    return apiSuccess({ applications });
+    // Applications someone else owns that this account was invited to resell.
+    // Only what is needed to pick one: no secret fingerprint, no controls.
+    const { shared } = await listAccessibleApplications(user);
+    return apiSuccess({
+      applications,
+      shared: shared.map((app) => ({
+        id: app._id.toString(),
+        name: app.name,
+        description: app.description,
+        appId: app.appId,
+        status: app.status ?? "active",
+      })),
+    });
   } catch (error) {
     return handleApiError(error);
   }

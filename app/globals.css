@@ -63,7 +63,7 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --radius-card: 0.875rem;
+  --radius-card: 1rem;
 }
 
 /* ==========================================================================
@@ -86,29 +86,29 @@
   color-scheme: dark;
 
   --grid-ink: #ffffff;
-  --glow-brand: rgba(99, 102, 241, 0.18);
+  --glow-brand: rgba(20, 184, 166, 0.16);
   --glow-info: rgba(56, 189, 248, 0.08);
 
-  --canvas: #08090c;
-  --surface-950: #0b0d11;
-  --surface-900: #101319;
-  --surface-850: #14181f;
-  --surface-800: #1a1f27;
+  --canvas: #07090b;
+  --surface-950: #0a0d10;
+  --surface-900: #0f1317;
+  --surface-850: #131820;
+  --surface-800: #1a2029;
   --surface-700: #242a34;
   --surface-600: #333b48;
 
-  --line: #222834;
+  --line: #1f2630;
   --line-strong: #2e3542;
 
   --ink: #eef1f6;
   --ink-muted: #9aa4b5;
   --ink-subtle: #6b7688;
 
-  --brand-300: #a5b4fc;
-  --brand-400: #818cf8;
-  --brand-500: #6366f1;
-  --brand-600: #4f46e5;
-  --brand-700: #4338ca;
+  --brand-300: #5eead4;
+  --brand-400: #2dd4bf;
+  --brand-500: #14b8a6;
+  --brand-600: #0d9488;
+  --brand-700: #0f766e;
 
   --success-400: #4ade80;
   --success-500: #22c55e;
@@ -143,13 +143,13 @@
   /* Decorative only — the glow is softened for light, where a wash of colour
      over white reads as a stain rather than as atmosphere. */
   --grid-ink: #0b1220;
-  --glow-brand: rgba(99, 102, 241, 0.10);
+  --glow-brand: rgba(20, 184, 166, 0.10);
   --glow-info: rgba(56, 189, 248, 0.07);
 
-  --canvas: #f4f6fa;
+  --canvas: #f3f6f6;
   --surface-950: #ffffff;
   --surface-900: #ffffff;
-  --surface-850: #f7f9fc;
+  --surface-850: #f7faf9;
   --surface-800: #eef1f7;
   --surface-700: #e2e7f0;
   --surface-600: #cfd6e4;
@@ -161,11 +161,11 @@
   --ink-muted: #4d5769;
   --ink-subtle: #6b7688;
 
-  --brand-300: #4f46e5;
-  --brand-400: #4338ca;
-  --brand-500: #4f46e5;
-  --brand-600: #4f46e5;
-  --brand-700: #3730a3;
+  --brand-300: #0f766e;
+  --brand-400: #0f766e;
+  --brand-500: #0d9488;
+  --brand-600: #0d9488;
+  --brand-700: #115e59;
 
   --success-400: #15803d;
   --success-500: #16a34a;
@@ -193,13 +193,13 @@
     color-scheme: light;
 
     --grid-ink: #0b1220;
-    --glow-brand: rgba(99, 102, 241, 0.10);
+    --glow-brand: rgba(20, 184, 166, 0.10);
     --glow-info: rgba(56, 189, 248, 0.07);
 
-    --canvas: #f4f6fa;
+    --canvas: #f3f6f6;
     --surface-950: #ffffff;
     --surface-900: #ffffff;
-    --surface-850: #f7f9fc;
+    --surface-850: #f7faf9;
     --surface-800: #eef1f7;
     --surface-700: #e2e7f0;
     --surface-600: #cfd6e4;
@@ -211,11 +211,11 @@
     --ink-muted: #4d5769;
     --ink-subtle: #6b7688;
 
-    --brand-300: #4f46e5;
-    --brand-400: #4338ca;
-    --brand-500: #4f46e5;
-    --brand-600: #4f46e5;
-    --brand-700: #3730a3;
+    --brand-300: #0f766e;
+    --brand-400: #0f766e;
+    --brand-500: #0d9488;
+    --brand-600: #0d9488;
+    --brand-700: #115e59;
 
     --success-400: #15803d;
     --success-500: #16a34a;
@@ -310,10 +310,10 @@ body {
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium
-           transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2
+    @apply inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium
+           transition-all duration-150 focus-visible:outline-none focus-visible:ring-2
            focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas
-           disabled:cursor-not-allowed disabled:opacity-50;
+           active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
   .btn-md {
     @apply h-10 px-4;
@@ -322,10 +322,10 @@ body {
     @apply h-8 px-3 text-[13px];
   }
   .btn-primary {
-    @apply bg-brand-600 text-white hover:bg-brand-500;
+    @apply bg-brand-600 text-white shadow-sm shadow-brand-700/30 hover:bg-brand-500;
   }
   .btn-secondary {
-    @apply bg-surface-800 text-ink border border-line-strong hover:bg-surface-700;
+    @apply bg-surface-900 text-ink border border-line-strong hover:bg-surface-800;
   }
   .btn-ghost {
     @apply text-ink-muted hover:text-ink hover:bg-surface-800;
@@ -338,7 +338,11 @@ body {
   }
 
   .card {
-    @apply rounded-[var(--radius-card)] border border-line bg-surface-900;
+    @apply rounded-[var(--radius-card)] border border-line bg-surface-900 shadow-[0_1px_0_0_rgba(255,255,255,0.02)_inset,0_8px_24px_-16px_rgba(0,0,0,0.35)];
+  }
+  /* A quieter container for grouped content inside a card. */
+  .well {
+    @apply rounded-xl border border-line bg-surface-850;
   }
 
   .label {
@@ -346,25 +350,41 @@ body {
   }
 
   .input {
-    @apply h-10 w-full rounded-lg border border-line-strong bg-surface-950 px-3 text-sm text-ink
+    @apply h-10 w-full rounded-xl border border-line-strong bg-surface-950 px-3 text-sm text-ink
            placeholder:text-ink-subtle transition-colors
-           focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500
+           focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30
            disabled:opacity-50;
   }
   .input-error {
-    @apply border-danger-500 focus:border-danger-500 focus:ring-danger-500;
+    @apply border-danger-500 focus:border-danger-500 focus:ring-danger-500/30;
   }
 
   .badge {
-    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium
-           uppercase tracking-wide;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium
+           tracking-wide;
   }
 
   .table-head {
-    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-subtle;
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-subtle bg-surface-850/60;
   }
   .table-cell {
     @apply px-4 py-3 text-sm text-ink;
+  }
+
+  /* Standard page frame: consistent gutters and rhythm on every screen. */
+  .page {
+    @apply mx-auto w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-10;
+  }
+  .page-md {
+    @apply max-w-4xl;
+  }
+  .page-lg {
+    @apply max-w-6xl;
+  }
+
+  /* Small uppercase section label used above groups of controls. */
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-subtle;
   }
 
   /* Contained horizontal scrolling for dense tables. `overscroll-behavior`

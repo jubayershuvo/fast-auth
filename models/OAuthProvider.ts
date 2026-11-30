@@ -17,7 +17,7 @@ const oauthProviderSchema = new Schema(
       required: true,
       unique: true,
       index: true,
-      enum: ["google", "github", "azure"],
+      enum: ["google", "github", "azure", "facebook", "discord"],
     },
     /** Master switch. When false the provider is invisible and unusable. */
     enabled: { type: Boolean, default: false, index: true },

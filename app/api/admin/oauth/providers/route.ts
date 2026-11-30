@@ -9,7 +9,7 @@ import {
 } from "@/lib/api-response";
 import { listProviderConfigs, updateProviderConfig } from "@/lib/oauth-config";
 import { requireAdminIdentity } from "@/lib/admin-session";
-import { isOAuthProviderId } from "@/lib/oauth-providers";
+import { isOAuthProviderId, OAUTH_PROVIDERS } from "@/lib/oauth-providers";
 
 /**
  * GET  /api/admin/oauth/providers — list configuration (secrets masked)
@@ -20,7 +20,7 @@ import { isOAuthProviderId } from "@/lib/oauth-providers";
  */
 
 const updateSchema = z.object({
-  provider: z.enum(["google", "github", "azure"]),
+  provider: z.enum(OAUTH_PROVIDERS),
   enabled: z.boolean().optional(),
   clientId: z.string().trim().max(512).nullable().optional(),
   // Blank means "keep the stored secret", so an operator can toggle a

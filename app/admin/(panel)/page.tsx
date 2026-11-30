@@ -54,7 +54,7 @@ export default async function AdminOverviewPage() {
   const successRate = attempts === 0 ? 100 : Math.round((stats.loginsWeek / attempts) * 100);
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-7 sm:px-7 lg:px-9">
+    <div className="page max-w-7xl">
       <PageHeader
         title="Platform overview"
         description="Every customer, application and authentication event across FastAuth."

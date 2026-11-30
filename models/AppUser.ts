@@ -65,6 +65,28 @@ const appUserSchema = new Schema(
 
     lastLoginAt: { type: Date, default: null },
     notes: { type: String, default: "", maxlength: 500 },
+
+    /**
+     * WHO issued this account — the basis of reseller isolation.
+     *
+     * `createdById` is the dashboard `User` that created the row: the
+     * application's owner (Admin) or one of their resellers. A reseller's
+     * queries are always filtered on it, so a reseller can only ever see and
+     * manage the end users they created themselves.
+     *
+     * Rows written before these fields existed (and rows created through the
+     * API-key realm) have no creator. They are treated as the owner's own.
+     */
+    createdByRole: {
+      type: String,
+      enum: ["owner", "reseller"],
+      default: "owner",
+    },
+    createdById: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -76,6 +98,8 @@ const appUserSchema = new Schema(
 appUserSchema.index({ applicationId: 1, username: 1 }, { unique: true });
 // Backs the dashboard's active/expired/banned filters.
 appUserSchema.index({ applicationId: 1, isBanned: 1, expiresAt: 1 });
+// Backs a reseller's "only the users I created" scope.
+appUserSchema.index({ applicationId: 1, createdById: 1, createdAt: -1 });
 
 export type AppUser = InferSchemaType<typeof appUserSchema>;
 
@@ -92,6 +116,11 @@ export type PublicAppUser = {
   maxDevices: number;
   lastLoginAt: string | null;
   notes: string;
+  /** "owner" for the Admin (and legacy rows), "reseller" otherwise. */
+  createdByRole: "owner" | "reseller";
+  createdById: string | null;
+  /** Filled in by list/detail services that resolve the creator's name. */
+  createdByName: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -115,6 +144,8 @@ export function toPublicAppUser(
     maxDevices: number;
     lastLoginAt: Date | null;
     notes: string;
+    createdByRole?: "owner" | "reseller" | null;
+    createdById?: { toString(): string } | null;
     createdAt: Date;
     updatedAt: Date;
   },
@@ -135,6 +166,9 @@ export function toPublicAppUser(
     maxDevices: user.maxDevices,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     notes: user.notes,
+    createdByRole: user.createdByRole ?? "owner",
+    createdById: user.createdById ? user.createdById.toString() : null,
+    createdByName: null,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };

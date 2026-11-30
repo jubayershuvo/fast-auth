@@ -1,6 +1,6 @@
 import { apiSuccess, handleApiError } from "@/lib/api-response";
 import { revokeAllAppSessions } from "@/lib/app-session";
-import { requireAppUser } from "@/lib/authorization";
+import { requireAppUserAccess } from "@/lib/access";
 
 /**
  * POST /api/dashboard/applications/:appId/users/:userId/revoke-sessions
@@ -12,7 +12,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const { appId, userId } = await ctx.params;
-    await requireAppUser(appId, userId);
+    await requireAppUserAccess(appId, userId);
     const revoked = await revokeAllAppSessions(appId, userId);
     return apiSuccess({ revoked });
   } catch (error) {

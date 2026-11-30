@@ -9,6 +9,7 @@ import { AuthAction } from "@/models/AuthLog";
 import { AppUserModel, isExpired, toPublicAppUser, type PublicAppUser } from "@/models/AppUser";
 import { DeviceModel } from "@/models/Device";
 import { SessionModel } from "@/models/Session";
+import { UserModel } from "@/models/User";
 import { escapeRegExp } from "@/lib/search";
 import type {
   BanAppUserInput,
@@ -35,9 +36,37 @@ export type AppUserListResult = {
   totalPages: number;
 };
 
+/**
+ * Fill in `createdByName` so lists and detail pages can say who issued an
+ * account. One query for the whole page, not one per row.
+ */
+async function attachCreatorNames(users: PublicAppUser[]): Promise<PublicAppUser[]> {
+  const ids = [...new Set(users.map((user) => user.createdById).filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return users;
+
+  const creators = await UserModel.find({ _id: { $in: ids } })
+    .select("name username")
+    .lean();
+  const names = new Map(
+    creators.map((creator) => [creator._id.toString(), creator.name?.trim() || creator.username]),
+  );
+  return users.map((user) => ({
+    ...user,
+    createdByName: user.createdById ? (names.get(user.createdById) ?? null) : null,
+  }));
+}
+
 export async function listAppUsers(
   applicationId: string,
-  options: PaginationInput & { status?: string },
+  options: PaginationInput & {
+    status?: string;
+    /**
+     * Extra filter that restricts WHICH end users are visible — the reseller
+     * scope (`{ createdById }`). Always comes from `appUserScope(actor)`,
+     * never from the request.
+     */
+    scope?: Record<string, unknown>;
+  },
 ): Promise<AppUserListResult> {
   await connectToDatabase();
   const appObjectId = toObjectId(applicationId, "application id");
@@ -45,7 +74,7 @@ export async function listAppUsers(
 
   // Status filter is computed in the query, not in JS, so pagination totals
   // stay correct.
-  const filter: Record<string, unknown> = { applicationId: appObjectId };
+  const filter: Record<string, unknown> = { applicationId: appObjectId, ...(options.scope ?? {}) };
   if (options.search?.trim()) {
     // Anchored + escaped: prevents a user-supplied regex from being injected.
     // Anchored because usernames read as prefixes: "jo" should find "john".
@@ -70,7 +99,7 @@ export async function listAppUsers(
   ]);
 
   return {
-    users: users.map((user) => toPublicAppUser(user, now)),
+    users: await attachCreatorNames(users.map((user) => toPublicAppUser(user, now))),
     total,
     page: options.page,
     limit: options.limit,
@@ -89,12 +118,17 @@ export async function getAppUser(
   }).lean();
 
   if (!user) throw ApiError.notFound("User not found.");
-  return toPublicAppUser(user);
+  const [withCreator] = await attachCreatorNames([toPublicAppUser(user)]);
+  return withCreator;
 }
+
+/** Who is issuing the account. Resolved from the SESSION by the route. */
+export type AppUserCreator = { id: string; role: "owner" | "reseller" };
 
 export async function createAppUser(
   applicationId: string,
   input: CreateAppUserInput,
+  creator?: AppUserCreator,
 ): Promise<PublicAppUser> {
   await connectToDatabase();
   const appObjectId = toObjectId(applicationId, "application id");
@@ -125,6 +159,8 @@ export async function createAppUser(
     banReason: null,
     bannedAt: null,
     lastLoginAt: null,
+    createdByRole: creator?.role ?? "owner",
+    createdById: creator ? toObjectId(creator.id, "creator id") : null,
   });
 
   await recordAuthEvent({
@@ -133,6 +169,7 @@ export async function createAppUser(
     username: user.username,
     action: AuthAction.USER_CREATED,
     success: true,
+    reason: creator?.role === "reseller" ? "CREATED_BY_RESELLER" : undefined,
   });
 
   return toPublicAppUser(user);
@@ -453,14 +490,17 @@ export async function countUserDevices(applicationId: string, userId: string): P
 }
 
 /** Aggregate counters for the application overview. */
-export async function getAppUserStats(applicationId: string) {
+export async function getAppUserStats(
+  applicationId: string,
+  scope: Record<string, unknown> = {},
+) {
   await connectToDatabase();
   const appObjectId = toObjectId(applicationId, "application id");
   const now = new Date();
 
   const [total, banned, expired, active] = await Promise.all([
-    AppUserModel.countDocuments({ applicationId: appObjectId }),
-    AppUserModel.countDocuments({ applicationId: appObjectId, isBanned: true }),
+    AppUserModel.countDocuments({ applicationId: appObjectId, ...scope }),
+    AppUserModel.countDocuments({ applicationId: appObjectId, isBanned: true, ...scope }),
     // Banned users are EXCLUDED here. Without this a user who is both banned
     // and expired is counted in `banned` AND in `expired`, so the four
     // dashboard numbers no longer add up to the total — and the owner cannot
@@ -469,11 +509,13 @@ export async function getAppUserStats(applicationId: string) {
       applicationId: appObjectId,
       isBanned: false,
       expiresAt: { $ne: null, $lte: now },
+      ...scope,
     }),
     AppUserModel.countDocuments({
       applicationId: appObjectId,
       isBanned: false,
       $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+      ...scope,
     }),
   ]);
   // active + banned + expired === total, by construction. Asserted in tests.

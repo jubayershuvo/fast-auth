@@ -75,8 +75,9 @@ export async function beginOAuth(
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
-    access_type: "offline",
-    prompt: "select_account",
+    // Provider-specific extras (Google/Microsoft account chooser, …). Not sent
+    // to providers that would reject an unknown value.
+    ...definition.authParams,
   });
 
   // Verifier + state + ip sealed into one cookie value.

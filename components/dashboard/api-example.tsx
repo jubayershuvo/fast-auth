@@ -12,7 +12,8 @@ curl -X POST http://localhost:3000/api/v1/auth/login \\
   -d '{
     "username": "player123",
     "password": "Secret123",
-    "deviceId": "device-unique-id"
+    "deviceId": "device-unique-id",
+    "deviceName": "Device Name"
   }'
 
 # 2. Validate the token on every protected request

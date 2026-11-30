@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { apiSuccess, handleApiError } from "@/lib/api-response";
 import { listDevices } from "@/lib/device";
-import { requireApplicationOwner } from "@/lib/authorization";
+import { requireApplicationAccess } from "@/lib/access";
 import { paginationSchema, type PaginationInput } from "@/lib/validation";
 
 /** GET /api/dashboard/applications/:appId/devices */
@@ -13,7 +13,7 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { appId } = await ctx.params;
-    await requireApplicationOwner(appId);
+    const { scope } = await requireApplicationAccess(appId);
 
     const url = new URL(request.url);
     const options: PaginationInput & { userId?: string; search?: string } = paginationSchema.parse({
@@ -23,7 +23,7 @@ export async function GET(
     });
     const userId = url.searchParams.get("userId") ?? undefined;
 
-    const result = await listDevices(appId, { ...options, userId });
+    const result = await listDevices(appId, { ...options, userId, scope });
     return apiSuccess(result);
   } catch (error) {
     return handleApiError(error);

@@ -1,6 +1,7 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { deleteApplication, updateApplication } from "@/lib/application";
 import { requireApplicationOwner } from "@/lib/authorization";
+import { requireApplicationAccess } from "@/lib/access";
 import { updateApplicationSchema, type UpdateApplicationInput } from "@/lib/validation";
 
 /**
@@ -20,7 +21,9 @@ type Context = RouteContext<"/api/dashboard/applications/[appId]">;
 export async function GET(_request: Request, ctx: Context): Promise<Response> {
   try {
     const { appId } = await ctx.params;
-    const application = await requireApplicationOwner(appId);
+    // Owners and resellers may both READ the application; everything below
+    // (PATCH, DELETE) stays owner-only.
+    const { application } = await requireApplicationAccess(appId);
     return apiSuccess({
       application: {
         id: application._id.toString(),

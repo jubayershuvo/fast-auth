@@ -1,3 +1,4 @@
+import { CONTACT_FIELDS, CONTACT_NOTE_MAX, type ContactKey } from "@/lib/contact-fields";
 import { z } from "zod";
 
 import { MAX_PASSWORD_BYTES } from "@/lib/password";
@@ -258,6 +259,27 @@ export type RequestPasswordResetInput = z.infer<typeof requestPasswordResetSchem
 export type VerifyPasswordResetCodeInput = z.infer<typeof verifyPasswordResetCodeSchema>;
 export type ResetPasswordWithCodeInput = z.infer<typeof resetPasswordWithCodeSchema>;
 
+/** One optional contact line. Control characters are stripped; length-capped. */
+function contactField(max: number) {
+  return z
+    .string()
+    .transform((value) => value.replace(/[\u0000-\u001F\u007F]/g, "").trim())
+    .pipe(z.string().max(max, `Must be at most ${max} characters.`))
+    .optional();
+}
+
+/**
+ * How an Admin or reseller wants to be reached by the end users they sold to.
+ * Free text on purpose: phone numbers, @handles, wa.me links and URLs are all
+ * legitimate, and over-validating only turns away real contact details.
+ */
+export const contactSchema = z.object({
+  ...Object.fromEntries(CONTACT_FIELDS.map((field) => [field.key, contactField(field.max)])),
+  note: contactField(CONTACT_NOTE_MAX),
+} as Record<ContactKey | "note", ReturnType<typeof contactField>>);
+
+export type ContactInput = z.infer<typeof contactSchema>;
+
 /**
  * The signed-in customer's own profile.
  *
@@ -266,6 +288,7 @@ export type ResetPasswordWithCodeInput = z.infer<typeof resetPasswordWithCodeSch
  */
 export const updateProfileSchema = z.object({
   name: nameSchema,
+  contact: contactSchema.optional(),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
@@ -597,3 +620,23 @@ export const keyCreateUserSchema = z.object({
 
 export type KeyCreateUserInput = z.infer<typeof keyCreateUserSchema>;
 
+// ---------------------------------------------------------------------------
+// Resellers
+// ---------------------------------------------------------------------------
+
+export const inviteResellerSchema = z.object({
+  email: emailSchema,
+});
+
+export type InviteResellerInput = z.infer<typeof inviteResellerSchema>;
+
+export const updateResellerSchema = z.object({
+  suspended: z.boolean(),
+});
+
+/** Accept or decline a reseller invitation addressed to the signed-in account. */
+export const respondInvitationSchema = z.object({
+  accept: z.boolean(),
+});
+
+export type UpdateResellerInput = z.infer<typeof updateResellerSchema>;

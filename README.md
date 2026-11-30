@@ -177,12 +177,12 @@ password they believe is compromised needs whoever was using it locked out.
 Both mint a 6-digit code that proves control of the mailbox, and the purpose is
 mixed into the stored hash, so a code from one can never be spent on the other.
 
-### End-user portal (`/apps/<appId>/…`)
+### End-user portal (`/app/<appId>/…`)
 
 Your application's own end users get their own sign-in screen and dashboard:
 
-- **`/apps/<appId>/login`** — sign in
-- **`/apps/<appId>/dashboard`** — your account
+- **`/app/<appId>/login`** — sign in
+- **`/app/<appId>/dashboard`** — your account
 
 Once signed in they can see **when their account expires**, change **their own
 display name**, **change their password**, **list their devices**, and **remove a
@@ -197,7 +197,7 @@ launcher or an email footer. Your dashboard customers keep `/login` and
 | Rule | Why |
 | --- | --- |
 | **`appSecret` is never requested** | That is your backend's second factor. A person must never be asked for it. |
-| The cookie works for **one application only** | A session for app A cannot open `/apps/<appB>/dashboard`, even in the same browser. |
+| The cookie works for **one application only** | A session for app A cannot open `/app/<appB>/dashboard`, even in the same browser. |
 | Visiting the portal uses **no licence seat** | A browser has no HWID; the portal session is not a device. |
 | Only the **display name** is editable | Ban, expiry, device limit and notes are yours, not theirs. |
 | A device needs **60 idle minutes** before removal | Freeing a seat is a privilege. Without the delay an account could churn seats at will, or delete the device it is using and be signed out mid-request. |
@@ -590,3 +590,30 @@ proxy.ts             optimistic auth gate for all three cookie namespaces
 
 Route handlers stay thin: they validate, call a service, and return the envelope.
 All business logic and every authorisation decision live in `lib/`.
+
+
+---
+
+## Resellers, social sign-in and buyer pages (major update)
+
+**Sign-in.** Email + password stays (the operator switches it on/off at
+`/admin` → Sign-in & email). Google, Microsoft (Azure), GitHub, Facebook and Discord
+sit next to it; their credentials are managed in the same admin panel (environment
+variables such as `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` are only a fallback and a
+way to bootstrap).
+
+**Applications and resellers (per application).** Every user can create applications and has
+full control of the ones they own. In an application's **Resellers** tab the owner invites
+another person by email. That person signs in (or registers) with the invited address, accepts
+from the link or from their dashboard, and the application then appears in *their* Applications
+list as **Shared with you**. As a reseller they create customers there and manage **only the
+customers they created**: no settings, secret, sessions, logs or other resellers. Owners see
+everything. Suspending or removing a reseller cuts access at once; their customers are kept and
+become the owner's. Accepting requires a verified email equal to the invited address.
+
+**Buyer side.** `/app/<appId>/login` and `/app/<appId>/dashboard` (old `/apps/…` links redirect).
+The dashboard shows **Your reseller** or, for accounts the owner created, **Your provider** (name,
+email, phone, WhatsApp, Telegram, website, note — edited in Settings).
+
+**Sharing.** After creating a user or resetting a password, one panel copies the login link,
+username, password, or a ready-to-send message. Each row has copy-username / copy-link buttons.

@@ -8,6 +8,7 @@ import type { NormalizedProfile, OAuthProviderId } from "@/lib/oauth-providers";
 import { OAuthAccountModel } from "@/models/OAuthAccount";
 import { UserModel } from "@/models/User";
 import { AdminUserModel } from "@/models/AdminUser";
+import { readAdminEmailAllowlist } from "@/lib/oauth-env";
 
 /**
  * OAuth account resolution for both realms.
@@ -17,13 +18,14 @@ import { AdminUserModel } from "@/models/AdminUser";
  * ============================================================================
  *  CUSTOMER: may auto-provision. A first-time Google sign-in with a verified
  *  email creates a new customer account. That is what "sign up with Google"
- *  means.
+ *  means. (Reseller invitations are NOT claimed here: an invited person signs
+ *  in normally and accepts the invitation from their dashboard.)
  *
- *  ADMIN: may NEVER auto-provision. If an unknown Google account could become
- *  an administrator, then enabling Google for the admin panel would hand
- *  platform-wide access to every Google account on the internet. An admin must
- *  already exist (created via `npm run create-admin`) with a matching email,
- *  or the sign-in is refused.
+ *  ADMIN: may NEVER be auto-provisioned from an arbitrary account. If an
+ *  unknown Google account could become an administrator, then enabling Google
+ *  for the admin panel would hand platform-wide access to every Google account
+ *  on the internet. An admin must already exist with a matching verified email
+ *  — or that address must be listed by the DEPLOYER in `ADMIN_EMAILS`.
  */
 
 export type ResolvedIdentity = {
@@ -153,13 +155,13 @@ export async function resolveCustomerIdentity(
     }
   }
 
-  // 3. First time — provision a new customer account.
+  // 3. First time — provision a new account.
   const email = profile.email;
   if (!email) {
     throw new ApiError(
       400,
       ErrorCode.VALIDATION_ERROR,
-      "The provider did not supply an email address. Use a username and password instead.",
+      "The provider did not supply an email address. Try another provider.",
     );
   }
 
@@ -249,11 +251,37 @@ export async function resolveAdminIdentity(
     }
   }
 
+  // The deployer may name administrators in ADMIN_EMAILS. It is environment
+  // configuration, so listing an address is a decision by whoever runs the
+  // server — not something a stranger's Google account can bring about.
+  if (
+    profile.email &&
+    profile.emailVerified &&
+    readAdminEmailAllowlist().includes(profile.email)
+  ) {
+    const username = await allocateUsername(
+      profile.username ?? profile.email.split("@")[0],
+      async (candidate) => Boolean(await AdminUserModel.exists({ username: candidate })),
+    );
+    const admin = await AdminUserModel.create({
+      email: profile.email,
+      username,
+      lastLoginAt: new Date(),
+    });
+    await linkAccount({ provider, profile, realm: "admin", userId: admin._id });
+    return {
+      id: admin._id.toString(),
+      email: admin.email,
+      username: admin.username,
+      isNewAccount: true,
+    };
+  }
+
   // A deliberate refusal, not an oversight.
   throw new ApiError(
     403,
     ErrorCode.FORBIDDEN,
-    "No administrator matches this identity. Run `npm run create-admin` with the same email address first.",
+    "No administrator matches this identity. Add your email to ADMIN_EMAILS (or run `npm run create-admin`) first.",
   );
 }
 

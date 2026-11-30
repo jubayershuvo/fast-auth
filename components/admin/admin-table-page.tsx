@@ -58,7 +58,7 @@ export function AdminTablePage({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-7 sm:px-7 lg:px-9">
+    <div className="page max-w-7xl">
       <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>

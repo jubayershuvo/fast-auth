@@ -202,6 +202,13 @@ export const env = {
     return intVar("EMAIL_CODE_RATE_LIMIT_WINDOW_SECONDS", 900) * 1000;
   },
 
+  // --- resellers ---
+
+  /** How long an emailed reseller invitation stays claimable, in days. */
+  get inviteTtlMs(): number {
+    return intVar("INVITE_TTL_DAYS", 7) * 24 * 60 * 60 * 1000;
+  },
+
   // --- self-service portal (application end users) ---
 
   /**

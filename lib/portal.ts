@@ -16,6 +16,7 @@ import { AppUserModel, isExpired } from "@/models/AppUser";
 import { DeviceModel, toPublicDevice } from "@/models/Device";
 import { SessionModel } from "@/models/Session";
 import { createPortalSession, PORTAL_DEVICE_ID } from "@/lib/portal-auth";
+import { resolveSupportContact } from "@/lib/resellers";
 import type {
   PortalLoginInput,
   PortalUpdateProfileInput,
@@ -183,6 +184,17 @@ export async function getPortalProfile(userId: string, applicationId: string) {
   if (!user) throw ApiError.notFound("Account not found.");
 
   const application = await findApplicationName(applicationId);
+  const { ApplicationModel } = await import("@/models/Application");
+  const appDoc = await ApplicationModel.findById(user.applicationId).select("ownerId").lean();
+  // Who to contact: the reseller who sold this account, else the Admin.
+  const support = appDoc
+    ? await resolveSupportContact({
+        applicationId: user.applicationId as Types.ObjectId,
+        applicationOwnerId: appDoc.ownerId as Types.ObjectId,
+        createdByRole: user.createdByRole === "reseller" ? "reseller" : "owner",
+        createdById: (user.createdById as Types.ObjectId | null) ?? null,
+      })
+    : null;
   const devicesUsed = await DeviceModel.countDocuments({
     applicationId: user.applicationId,
     userId: user._id,
@@ -201,6 +213,7 @@ export async function getPortalProfile(userId: string, applicationId: string) {
     maxDevices: user.maxDevices,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
+    support,
     // Owner's private remark about this customer. Never exposed here; stated
     // explicitly so the shape documents the decision.
     notes: null,

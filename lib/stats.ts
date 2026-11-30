@@ -110,12 +110,44 @@ export async function getDashboardOverview(ownerId: string) {
   };
 }
 
-/** Per-application user stats for the application detail page. */
-export async function getApplicationStats(applicationId: string) {
+/**
+ * Per-application stats for the application detail page.
+ *
+ * `scope` is the reseller filter. When it is set, only that reseller's end
+ * users (and their devices) are counted, and the application-wide figures a
+ * reseller must not see (live sessions, login traffic) are reported as 0.
+ */
+export async function getApplicationStats(
+  applicationId: string,
+  scope: Record<string, unknown> = {},
+) {
   await connectToDatabase();
   const objectId = toObjectId(applicationId, "application id");
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
+
+  if (Object.keys(scope).length > 0) {
+    const mine = await AppUserModel.find({ applicationId: objectId, ...scope })
+      .select("_id isBanned expiresAt")
+      .lean();
+    const expired = mine.filter(
+      (user) => !user.isBanned && user.expiresAt !== null && user.expiresAt <= now,
+    ).length;
+    const banned = mine.filter((user) => user.isBanned).length;
+    return {
+      totalUsers: mine.length,
+      bannedUsers: banned,
+      expiredUsers: expired,
+      activeUsers: mine.length - banned - expired,
+      totalDevices: await DeviceModel.countDocuments({
+        applicationId: objectId,
+        userId: { $in: mine.map((user) => user._id) },
+      }),
+      activeSessions: 0,
+      loginsLast7Days: 0,
+      failuresLast7Days: 0,
+    };
+  }
 
   const [totalUsers, bannedUsers, expiredUsers, activeUsers, totalDevices, activeSessions, loginsLast7Days, failuresLast7Days] =
     await Promise.all([

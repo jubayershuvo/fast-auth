@@ -1,6 +1,6 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { removeDevice, updateDevice } from "@/lib/device";
-import { requireApplicationOwner } from "@/lib/authorization";
+import { requireDeviceAccess } from "@/lib/access";
 import { updateDeviceSchema } from "@/lib/validation";
 
 /**
@@ -22,8 +22,9 @@ export async function PATCH(
   try {
     const { appId, deviceId } = await ctx.params;
     const body = updateDeviceSchema.parse(await readJsonBody(request));
-    // Ownership first, so a tenant cannot edit another tenant's device.
-    await requireApplicationOwner(appId);
+    // Access first: a tenant cannot edit another tenant's device, and a
+    // reseller cannot edit a device of a user they did not create.
+    await requireDeviceAccess(appId, deviceId);
     const device = await updateDevice(appId, deviceId, body);
     return apiSuccess({ device });
   } catch (error) {
@@ -50,8 +51,9 @@ export async function DELETE(
 ): Promise<Response> {
   try {
     const { appId, deviceId } = await ctx.params;
-    // Ownership first: never let one tenant delete another's device.
-    await requireApplicationOwner(appId);
+    // Access first: never let one tenant (or reseller) delete a device outside
+    // their scope.
+    await requireDeviceAccess(appId, deviceId);
     await removeDevice(appId, deviceId);
     return apiSuccess({ deleted: true });
   } catch (error) {

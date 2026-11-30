@@ -176,7 +176,7 @@ export async function getPortalUser(): Promise<PortalUser | null> {
  *
  * This is the guard that per-application URLs make necessary. The cookie says
  * WHO and WHICH APP; the URL says WHICH APP was asked for. Without this
- * comparison, signing in to app A and then editing `/apps/<appB>/dashboard`
+ * comparison, signing in to app A and then editing `/app/<appB>/dashboard`
  * would render app A's account under app B's name — one shared cookie silently
  * spanning every tenant, which is precisely the boundary this whole system is
  * built to hold.
@@ -216,7 +216,7 @@ export async function requirePortalUserPage(
 ): Promise<PortalUser> {
   const user = await getPortalUserForApp(applicationObjectId);
   if (!user) {
-    redirect(`/apps/${encodeURIComponent(appId)}/login`);
+    redirect(`/app/${encodeURIComponent(appId)}/login`);
   }
   return user;
 }

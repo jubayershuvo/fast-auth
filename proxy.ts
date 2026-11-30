@@ -32,7 +32,7 @@ const PORTAL_COOKIE = "fa_app_session";
 const PORTAL_PUBLIC_API = ["/api/portal/auth/login"];
 
 /**
- * Application portal PAGES: `/apps/<appId>/login` and `/apps/<appId>/…`.
+ * Application portal PAGES: `/app/<appId>/login` and `/app/<appId>/dashboard`.
  *
  * The application is in the path, which is what lets the sign-in screen ask for
  * a username and a password alone — there is nothing to disambiguate without
@@ -46,6 +46,9 @@ const PORTAL_PUBLIC_API = ["/api/portal/auth/login"];
  */
 function isPortalPath(pathname: string): boolean {
   return (
+    pathname === "/app" ||
+    pathname.startsWith("/app/") ||
+    // Legacy prefix; next.config.ts redirects it to /app, kept here as a guard.
     pathname === "/apps" ||
     pathname.startsWith("/apps/") ||
     pathname === "/api/portal" ||
@@ -62,7 +65,7 @@ function isPortalPath(pathname: string): boolean {
  */
 function isPortalEntryPoint(pathname: string): boolean {
   return (
-    /^\/apps\/[^/]+\/login$/.test(pathname) ||
+    /^\/apps?\/[^/]+\/login$/.test(pathname) ||
     PORTAL_PUBLIC_API.some(
       (p) => pathname === p || pathname.startsWith(`${p}/`),
     )
@@ -72,7 +75,7 @@ function isPortalEntryPoint(pathname: string): boolean {
 /** The sign-in URL for an application, used when a session is missing. */
 function portalLoginUrl(pathname: string): string {
   const appId = pathname.split("/")[2];
-  return appId ? `/apps/${encodeURIComponent(appId)}/login` : "/login";
+  return appId ? `/app/${encodeURIComponent(appId)}/login` : "/login";
 }
 
 /**
@@ -94,6 +97,11 @@ const PUBLIC_PAGES = new Set([
   "/forgot-password",
 ]);
 
+/** `/invite/<token>` — the reseller invitation landing page. Public by design. */
+function isInvitePage(pathname: string): boolean {
+  return pathname.startsWith("/invite/");
+}
+
 /**
  * API routes that authenticate with their OWN credentials rather than the
  * dashboard cookie:
@@ -110,17 +118,12 @@ const PUBLIC_API_PREFIXES = [
   "/api/auth/login",
   "/api/auth/register",
   // Account lifecycle that issues NO cookie and creates no session: email
-  // verification and claiming a password. Each still proves control of a
-  // mailbox via a one-time code, and each must stay reachable while signed out
-  // — a user who cannot verify their address is locked out of the very screen
-  // that would tell them why.
+  // verification and claiming a password. Each proves control of a mailbox via
+  // a one-time code and must stay reachable while signed out.
   "/api/auth/verify-email",
   "/api/auth/resend-verification",
   "/api/auth/set-password",
-  // Password recovery. Same reasoning as the three above, and the same
-  // requirement: a person who has forgotten their password is, by definition,
-  // signed out, so this has to stay reachable while signed out. It also issues
-  // no cookie until the code is confirmed.
+  // Password recovery: by definition used while signed out.
   "/api/auth/forgot-password",
   "/api/v1",
   // The machine realm. These authenticate with an `X-Api-Key` header inside the
@@ -177,8 +180,8 @@ function isAdminPath(pathname: string): boolean {
  */
 function isAdminEntryPoint(pathname: string): boolean {
   if (pathname === "/admin/login" || pathname === "/api/admin/auth/login") return true;
-  // /api/admin/oauth/<google|github|azure>/<start|callback>
-  return /^\/api\/admin\/oauth\/(google|github|azure)\/(start|callback)$/.test(pathname);
+  // /api/admin/oauth/<provider>/<start|callback>
+  return /^\/api\/admin\/oauth\/[a-z]+\/(start|callback)$/.test(pathname);
 }
 
 export function proxy(request: NextRequest) {
@@ -234,6 +237,8 @@ export function proxy(request: NextRequest) {
     }
     return NextResponse.redirect(new URL("/admin/login", request.url));
   }
+
+  if (isInvitePage(pathname)) return NextResponse.next();
 
   if (PUBLIC_PAGES.has(pathname)) {
     // Already signed in? Skip the login/register screens.

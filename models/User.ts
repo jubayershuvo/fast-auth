@@ -1,3 +1,4 @@
+import { CONTACT_KEYS, type ContactKey } from "@/lib/contact-fields";
 import { Schema, model, models, type InferSchemaType } from "mongoose";
 
 /**
@@ -105,6 +106,29 @@ const userSchema = new Schema(
     /** Audit trail for plan changes, so a downgrade is always explainable. */
     planChangedAt: { type: Date, default: null },
     planChangedBy: { type: String, default: null, maxlength: 254 },
+
+    /**
+     * How this person wants to be reached by the end users they sold to.
+     * Shown on the end user's account page: "Your reseller" when a reseller
+     * sold the account, "Your provider" when the app's owner created it.
+     */
+    contact: {
+      email: { type: String, default: "", trim: true, maxlength: 120 },
+      phone: { type: String, default: "", trim: true, maxlength: 40 },
+      whatsapp: { type: String, default: "", trim: true, maxlength: 80 },
+      telegram: { type: String, default: "", trim: true, maxlength: 80 },
+      messenger: { type: String, default: "", trim: true, maxlength: 120 },
+      facebook: { type: String, default: "", trim: true, maxlength: 160 },
+      instagram: { type: String, default: "", trim: true, maxlength: 80 },
+      discord: { type: String, default: "", trim: true, maxlength: 120 },
+      imo: { type: String, default: "", trim: true, maxlength: 60 },
+      viber: { type: String, default: "", trim: true, maxlength: 60 },
+      signal: { type: String, default: "", trim: true, maxlength: 80 },
+      x: { type: String, default: "", trim: true, maxlength: 80 },
+      youtube: { type: String, default: "", trim: true, maxlength: 160 },
+      website: { type: String, default: "", trim: true, maxlength: 200 },
+      note: { type: String, default: "", trim: true, maxlength: 280 },
+    },
   },
   {
     timestamps: true,
@@ -116,6 +140,17 @@ export type User = InferSchemaType<typeof userSchema>;
 
 export type UserAuthSource = User["authSource"];
 
+export type UserContact = Record<ContactKey | "note", string>;
+
+/** Normalise a possibly-missing contact block to a complete, string-only one. */
+export function toUserContact(
+  contact?: Partial<Record<ContactKey | "note", string | null | undefined>> | null,
+): UserContact {
+  const out = { note: contact?.note ?? "" } as UserContact;
+  for (const key of CONTACT_KEYS) out[key] = contact?.[key] ?? "";
+  return out;
+}
+
 /** Shape safe to serialise to a client (no passwordHash). */
 export type PublicUser = {
   id: string;
@@ -126,8 +161,9 @@ export type PublicUser = {
   authSource: UserAuthSource;
   /** True once the address has been proven (or was supplied by an operator). */
   emailVerified: boolean;
-  /** True when a password exists. The UI uses this to route to setup. */
+  /** True when a password exists. Legacy only — password sign-in is removed. */
   hasPassword: boolean;
+  contact: UserContact;
   createdAt: string;
   lastLoginAt: string | null;
 };
@@ -153,6 +189,7 @@ export function toPublicUser(user: {
   authSource?: UserAuthSource | null;
   /** Absent on documents written before the field existed. */
   emailVerified?: boolean | null;
+  contact?: Partial<Record<ContactKey | "note", string | null | undefined>> | null;
   createdAt: Date;
   lastLoginAt?: Date | null;
 }): PublicUser {
@@ -167,6 +204,7 @@ export function toPublicUser(user: {
     authSource: user.authSource ?? "self",
     emailVerified: user.emailVerified ?? false,
     hasPassword: Boolean(user.passwordHash),
+    contact: toUserContact(user.contact),
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
   };

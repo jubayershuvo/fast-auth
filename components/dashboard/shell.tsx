@@ -5,149 +5,122 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Boxes,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   Settings,
   X,
+  type LucideIcon,
 } from "lucide-react";
 
 import { apiFetch } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { ThemeToggle } from "@/components/ui/theme";
+import { BrandLink } from "@/components/ui/brand";
 
-const NAV = [
+type NavItem = { href: string; label: string; icon: LucideIcon };
+
+const NAV: NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/applications", label: "Applications", icon: Boxes },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
-] as const;
+];
 
 function NavLink({
-  href,
-  label,
-  icon: Icon,
+  item,
   onNavigate,
 }: {
-  href: string;
-  label: string;
-  icon: typeof LayoutDashboard;
+  item: NavItem;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  // Exact match for the index, prefix match for nested sections.
-  const active =
-    href === "/dashboard" ? pathname === href : pathname.startsWith(href);
+  const active = item.href === "/dashboard" ? pathname === item.href : pathname.startsWith(item.href);
+  const Icon = item.icon;
 
   return (
     <Link
-      href={href}
+      href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+        "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors",
         active
-          ? "bg-surface-800 font-medium text-ink"
+          ? "bg-brand-600/12 font-medium text-ink"
           : "text-ink-muted hover:bg-surface-850 hover:text-ink",
       )}
     >
-      <Icon className={cn("h-4 w-4", active ? "text-brand-400" : "text-ink-subtle")} />
-      {label}
+      {active ? (
+        <span aria-hidden className="absolute -left-4 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-500" />
+      ) : null}
+      <Icon className={cn("h-[18px] w-[18px]", active ? "text-brand-400" : "text-ink-subtle group-hover:text-ink-muted")} />
+      {item.label}
     </Link>
   );
 }
 
-export function Sidebar({ username, email }: { username: string; email: string }) {
+export function Sidebar({ name, email }: { name: string; email: string }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const items = NAV;
 
   async function handleLogout() {
     await apiFetch("/api/auth/logout", { method: "POST" });
     // A hard navigation is required here, not router.push: signing out
     // invalidates the session cookie, and the client-side RSC router cache
-    // would otherwise let a stale dashboard payload render. router.refresh()
-    // cannot clear it either, because the layout itself no longer resolves.
+    // would otherwise let a stale dashboard payload render.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate: must discard the client router cache
     window.location.assign("/login");
   }
 
   const nav = (
-    <nav className="flex flex-1 flex-col gap-1">
-      {NAV.map((item) => (
-        <NavLink key={item.href} {...item} onNavigate={close} />
+    <nav className="flex flex-1 flex-col gap-1 pl-4 pr-3" aria-label="Main">
+      {items.map((item) => (
+        <NavLink key={item.href} item={item} onNavigate={close} />
       ))}
     </nav>
   );
 
   const identity = (
-    <div className="border-t border-line pt-3">
-      <div className="mb-2 flex items-center gap-3 px-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600/20 text-[12px] font-semibold uppercase text-brand-300">
-          {username.slice(0, 2)}
+    <div className="mx-3 rounded-2xl border border-line bg-surface-900 p-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-700 text-[12px] font-semibold uppercase text-white">
+          {name.slice(0, 2)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium text-ink">{username}</p>
+          <p className="truncate text-[13px] font-medium text-ink">{name}</p>
           <p className="truncate text-[11px] text-ink-subtle">{email}</p>
         </div>
-      </div>
-      {/* Theme sits above sign-out: it is a persistent preference, whereas
-          signing out ends the session — the two are not the same kind of
-          action and should not sit side by side looking alike. */}
-      <div className="mb-2 flex justify-center px-2">
-        <ThemeToggle />
       </div>
       <button
         type="button"
         onClick={handleLogout}
-        className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface-850 hover:text-danger-400"
+        className="btn btn-sm btn-ghost mt-3 w-full justify-start hover:text-danger-400"
       >
-        <LogOut className="h-4 w-4" />
+        <LogOut className="h-3.5 w-3.5" />
         Sign out
       </button>
     </div>
   );
 
-  const brand = (
-    <Link href="/dashboard" onClick={close} className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600">
-        <KeyRound className="h-5 w-5 text-white" />
-      </span>
-      <span className="text-[15px] font-semibold tracking-tight">FastAuth</span>
-    </Link>
-  );
-
   return (
     <>
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-surface-950/95 px-4 py-3 backdrop-blur lg:hidden">
-        {brand}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-surface-950/90 px-4 py-3 backdrop-blur lg:hidden">
+        <BrandLink href="/dashboard" onClick={close} />
         <div className="flex items-center gap-2">
-          {/* The sidebar's own copy of this is inside the closed drawer, so the
-              top bar needs its own or the control is unreachable on a phone. */}
           <ThemeToggle />
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Open navigation"
-            className="btn btn-sm btn-ghost"
-          >
+          <button type="button" onClick={() => setOpen(true)} aria-label="Open navigation" className="btn btn-sm btn-ghost">
             <Menu className="h-5 w-5" />
           </button>
         </div>
       </header>
 
-      {/* Mobile drawer */}
       {open ? (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label="Close navigation"
-            onClick={close}
-            className="absolute inset-0 bg-black/60"
-          />
-          <aside className="absolute left-0 top-0 flex h-full w-[264px] flex-col gap-6 border-r border-line bg-surface-950 p-4">
-            <div className="flex items-center justify-between">
-              {brand}
+          <button type="button" aria-label="Close navigation" onClick={close} className="absolute inset-0 bg-black/60" />
+          <aside className="absolute left-0 top-0 flex h-full w-[280px] flex-col gap-6 border-r border-line bg-surface-950 py-5">
+            <div className="flex items-center justify-between px-4">
+              <BrandLink href="/dashboard" onClick={close} />
               <button type="button" onClick={close} aria-label="Close" className="btn btn-sm btn-ghost">
                 <X className="h-4 w-4" />
               </button>
@@ -159,9 +132,14 @@ export function Sidebar({ username, email }: { username: string; email: string }
       ) : null}
 
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-6 border-r border-line bg-surface-950 p-4 lg:flex">
-        {brand}
+      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-7 border-r border-line bg-surface-950 py-5 lg:flex">
+        <div className="px-6">
+          <BrandLink href="/dashboard" />
+        </div>
         {nav}
+        <div className="flex justify-center">
+          <ThemeToggle />
+        </div>
         {identity}
       </aside>
     </>
@@ -169,17 +147,17 @@ export function Sidebar({ username, email }: { username: string; email: string }
 }
 
 export function DashboardShell({
-  username,
+  name,
   email,
   children,
 }: {
-  username: string;
+  name: string;
   email: string;
   children: ReactNode;
 }) {
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
-      <Sidebar username={username} email={email} />
+      <Sidebar name={name} email={email} />
       <main className="min-w-0 flex-1">{children}</main>
     </div>
   );

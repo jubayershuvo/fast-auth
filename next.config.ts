@@ -9,6 +9,17 @@ const nextConfig: NextConfig = {
    * Client Component — that is the guardrail for our secrets.
    */
   serverExternalPackages: ["bcryptjs", "mongoose", "mongodb", "nodemailer"],
+
+  /**
+   * The end-user portal lives at `/app/<appId>/login` and `/app/<appId>/dashboard`.
+   * Links shared before the move used `/apps/…`, so they keep working.
+   */
+  async redirects() {
+    return [
+      { source: "/apps/:appId", destination: "/app/:appId/login", permanent: true },
+      { source: "/apps/:path*", destination: "/app/:path*", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

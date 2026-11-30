@@ -83,7 +83,8 @@ export const V1_ENDPOINTS: EndpointDoc[] = [
   -d '{
     "username":  "player123",
     "password":  "Secret123",
-    "deviceId":  "device-8f2a91c4"
+    "deviceId":  "device-8f2a91c4",
+    "deviceName": "Device Name"
   }'`,
     },
     responseExample: {

@@ -5,7 +5,9 @@ import { ArrowLeft, Fingerprint, KeyRound, ShieldBan } from "lucide-react";
 import { Badge, EmptyState, UserStatusBadge } from "@/components/ui";
 import { Detail } from "@/components/ui/detail";
 import { UserActions } from "@/components/dashboard/user-actions";
-import { requireAppUser } from "@/lib/authorization";
+import { requireAppUserAccessPage } from "@/lib/access";
+import { ShareCredentials } from "@/components/ui/share-credentials";
+import { Share2 } from "lucide-react";
 import { getAppUser } from "@/lib/app-user";
 import { listAppSessions } from "@/lib/app-session";
 import { listDevices } from "@/lib/device";
@@ -19,8 +21,9 @@ export default async function AppUserDetailPage({
 }: PageProps<"/dashboard/applications/[appId]/users/[userId]">) {
   const { appId, userId } = await params;
 
-  // Proves: caller owns the application AND the user belongs to it.
-  await requireAppUser(appId, userId);
+  // Proves: the caller may work in this application AND (for a reseller) that
+  // they created this user.
+  const { application } = await requireAppUserAccessPage(appId, userId);
 
   const [user, devices, sessions] = await Promise.all([
     getAppUser(appId, userId),
@@ -74,8 +77,26 @@ export default async function AppUserDetailPage({
             {user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "Never"}
           </Detail>
           <Detail label="Created">{formatDate(user.createdAt)}</Detail>
+          <Detail label="Created by">
+            {user.createdByRole === "reseller" ? (user.createdByName ?? "Reseller") : "Admin"}
+          </Detail>
           <Detail label="Banned at">{user.bannedAt ? formatDateTime(user.bannedAt) : "—"}</Detail>
         </div>
+      </section>
+
+      <section className="card p-5">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <Share2 className="h-4 w-4 text-ink-subtle" />
+          Share access with the buyer
+        </h3>
+        <p className="mb-4 mt-1 text-[13px] text-ink-muted">
+          The buyer signs in here to see their expiry date and manage devices.
+        </p>
+        <ShareCredentials
+          appName={application.name}
+          publicAppId={application.appId}
+          username={user.username}
+        />
       </section>
 
       <section className="card p-5">
@@ -83,6 +104,9 @@ export default async function AppUserDetailPage({
         <div className="mt-4">
           <UserActions
             appId={appId}
+            publicAppId={application.appId}
+            appName={application.name}
+            username={user.username}
             userId={userId}
             isBanned={user.isBanned}
             devicesUsed={devicesUsed}

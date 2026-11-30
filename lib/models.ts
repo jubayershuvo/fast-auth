@@ -33,6 +33,7 @@ export {
   type PublicUser,
   type UserAuthSource,
 } from "@/models/User";
+export { AppMemberModel } from "@/models/AppMember";
 export { VerificationCodeModel } from "@/models/VerificationCode";
 
 /** Re-exported document types for service signatures. */

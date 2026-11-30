@@ -9,9 +9,17 @@ import { ApiError, ErrorCode } from "@/lib/errors";
  * configurable endpoint would turn the operator panel into an open redirector
  * and a credential-forwarding SSRF primitive.
  *
- * All three support Authorization Code + PKCE (S256).
+ * All of them use Authorization Code + PKCE (S256). Providers that do not know
+ * PKCE (Facebook) simply ignore the extra parameters; the server-side client
+ * secret is still what the token exchange is gated on.
  */
-export const OAUTH_PROVIDERS = ["google", "github", "azure"] as const;
+export const OAUTH_PROVIDERS = [
+  "google",
+  "azure",
+  "github",
+  "facebook",
+  "discord",
+] as const;
 export type OAuthProviderId = (typeof OAUTH_PROVIDERS)[number];
 
 export function isOAuthProviderId(value: string): value is OAuthProviderId {
@@ -25,6 +33,8 @@ export type ProviderDefinition = {
   tokenUrl: string;
   userInfoUrl: string;
   scopes: string[];
+  /** Provider-specific authorize parameters (e.g. Google's account chooser). */
+  authParams: Record<string, string>;
   /** Map a normalised profile into our own shape. */
   mapProfile: (raw: Record<string, unknown>) => NormalizedProfile;
 };
@@ -50,6 +60,7 @@ export const PROVIDER_DEFINITIONS: Record<OAuthProviderId, ProviderDefinition> =
     tokenUrl: "https://oauth2.googleapis.com/token",
     userInfoUrl: "https://openidconnect.googleapis.com/v1/userinfo",
     scopes: ["openid", "email", "profile"],
+    authParams: { access_type: "offline", prompt: "select_account" },
     mapProfile: (raw) => ({
       providerAccountId: firstString(raw.sub) ?? "",
       email: firstString(raw.email)?.toLowerCase() ?? null,
@@ -68,6 +79,7 @@ export const PROVIDER_DEFINITIONS: Record<OAuthProviderId, ProviderDefinition> =
     tokenUrl: "https://github.com/login/oauth/access_token",
     userInfoUrl: "https://api.github.com/user",
     scopes: ["read:user", "user:email"],
+    authParams: {},
     mapProfile: (raw) => ({
       providerAccountId: raw.id === undefined ? "" : String(raw.id),
       email: firstString(raw.email)?.toLowerCase() ?? null,
@@ -89,6 +101,7 @@ export const PROVIDER_DEFINITIONS: Record<OAuthProviderId, ProviderDefinition> =
     tokenUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
     userInfoUrl: "https://graph.microsoft.com/oidc/userinfo",
     scopes: ["openid", "email", "profile", "User.Read"],
+    authParams: { prompt: "select_account" },
     mapProfile: (raw) => ({
       providerAccountId: firstString(raw.sub) ?? "",
       email: firstString(raw.email)?.toLowerCase() ??
@@ -98,6 +111,57 @@ export const PROVIDER_DEFINITIONS: Record<OAuthProviderId, ProviderDefinition> =
       displayName: firstString(raw.name),
       avatarUrl: firstString(raw.picture),
     }),
+  },
+
+  facebook: {
+    id: "facebook",
+    label: "Facebook",
+    authorizeUrl: "https://www.facebook.com/v21.0/dialog/oauth",
+    tokenUrl: "https://graph.facebook.com/v21.0/oauth/access_token",
+    userInfoUrl:
+      "https://graph.facebook.com/v21.0/me?fields=id,name,email,picture.type(large)",
+    scopes: ["email", "public_profile"],
+    authParams: {},
+    mapProfile: (raw) => {
+      const picture = raw.picture as { data?: { url?: unknown } } | undefined;
+      return {
+        providerAccountId: raw.id === undefined ? "" : String(raw.id),
+        email: firstString(raw.email)?.toLowerCase() ?? null,
+        // Graph API carries NO verification flag for the address, so it is
+        // never treated as verified: it cannot auto-link an existing account,
+        // claim a reseller invitation or become an administrator.
+        emailVerified: false,
+        username: (firstString(raw.email) ?? "").split("@")[0] || null,
+        displayName: firstString(raw.name),
+        avatarUrl: firstString(picture?.data?.url),
+      };
+    },
+  },
+
+  discord: {
+    id: "discord",
+    label: "Discord",
+    authorizeUrl: "https://discord.com/oauth2/authorize",
+    tokenUrl: "https://discord.com/api/oauth2/token",
+    userInfoUrl: "https://discord.com/api/users/@me",
+    scopes: ["identify", "email"],
+    authParams: {},
+    mapProfile: (raw) => {
+      const id = raw.id === undefined ? "" : String(raw.id);
+      const avatar = firstString(raw.avatar);
+      return {
+        providerAccountId: id,
+        email: firstString(raw.email)?.toLowerCase() ?? null,
+        // Discord states it explicitly on the user object.
+        emailVerified: raw.verified === true,
+        username: firstString(raw.username),
+        displayName: firstString(raw.global_name) ?? firstString(raw.username),
+        avatarUrl:
+          id && avatar
+            ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.png`
+            : null,
+      };
+    },
   },
 };
 

@@ -33,7 +33,7 @@ const NAV = [
   // One entry for ALL sign-in configuration. Social providers used to have their
   // own page; they live under this one now, so "how do people sign in here?" has
   // a single answer in a single place.
-  { href: "/admin/settings/auth-methods", label: "Sign-in methods", icon: ToggleLeft },
+  { href: "/admin/settings/auth-methods", label: "Sign-in & email", icon: ToggleLeft },
 ] as const;
 
 /** Operator console chrome. Visually distinct from the customer dashboard. */

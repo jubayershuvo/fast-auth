@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Fingerprint, LogOut, ShieldBan, ShieldCheck, Trash2, KeyRound, RotateCcw, Copy } from "lucide-react";
+import { Fingerprint, LogOut, ShieldBan, ShieldCheck, Trash2, KeyRound, RotateCcw } from "lucide-react";
 
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { Alert, Spinner } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
+import { Modal } from "@/components/ui/modal";
+import { ShareCredentials } from "@/components/ui/share-credentials";
 
 /**
  * Action bar for a single application user.
@@ -14,12 +16,18 @@ import { useToast } from "@/components/ui/toast";
  */
 export function UserActions({
   appId,
+  publicAppId,
+  appName,
+  username,
   userId,
   isBanned,
   devicesUsed,
   activeSessions,
 }: {
   appId: string;
+  publicAppId: string;
+  appName: string;
+  username: string;
   userId: string;
   isBanned: boolean;
   devicesUsed: number;
@@ -173,52 +181,26 @@ export function UserActions({
         </div>
       ) : null}
 
-      {newPassword === null ? null : (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-password-title"
-            className="w-full max-w-md rounded-lg border border-line bg-surface p-5 shadow-xl"
-          >
-            <h3 id="new-password-title" className="text-sm font-semibold text-ink">
-              New password — copy it now
-            </h3>
-            <p className="mt-2 text-[13px] text-ink-muted">
-              This is the only time it will be shown. Every live session was revoked,
-              so hand it to the user directly.
-            </p>
-            <code className="mt-3 block break-all rounded-md border border-line bg-surface-850 px-3 py-2.5 font-mono text-[13px] text-ink">
-              {newPassword}
-            </code>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(newPassword);
-                  } catch {
-                    // Clipboard can be blocked; the value is on screen to copy by
-                    // hand, so failing silently here is better than an error the
-                    // owner cannot act on.
-                  }
-                }}
-                className="btn btn-sm btn-secondary"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copy
-              </button>
-              <button
-                type="button"
-                onClick={() => setNewPassword(null)}
-                className="btn btn-sm btn-primary"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={newPassword !== null}
+        onClose={() => setNewPassword(null)}
+        title="New password — copy it now"
+        description="Shown only once. Every live session was revoked, so send these details to the user."
+        footer={
+          <button type="button" onClick={() => setNewPassword(null)} className="btn btn-sm btn-primary">
+            Done
+          </button>
+        }
+      >
+        {newPassword !== null ? (
+          <ShareCredentials
+            appName={appName}
+            publicAppId={publicAppId}
+            username={username}
+            password={newPassword}
+          />
+        ) : null}
+      </Modal>
 
       <p className="flex items-start gap-1.5 text-[12px] text-ink-subtle">
         <KeyRound className="mt-px h-3.5 w-3.5 shrink-0" />

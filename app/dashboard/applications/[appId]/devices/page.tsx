@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { DeviceDeleteButton, DeviceEditButton } from "@/components/dashboard/device-actions";
 import { SearchFilter } from "@/components/dashboard/search-filter";
-import { requireApplicationOwnerPage } from "@/lib/authorization";
+import { requireApplicationAccessPage } from "@/lib/access";
 import { listDevices } from "@/lib/device";
 import { paginationSchema } from "@/lib/validation";
 import { formatRelative } from "@/lib/cn";
@@ -31,8 +31,8 @@ export default async function DevicesPage({
     search: typeof query.search === "string" ? query.search : undefined,
   });
 
-  await requireApplicationOwnerPage(appId);
-  const { devices, total } = await listDevices(appId, options);
+  const { scope } = await requireApplicationAccessPage(appId);
+  const { devices, total } = await listDevices(appId, { ...options, scope });
   const search = typeof query.search === "string" ? query.search : undefined;
 
   return (

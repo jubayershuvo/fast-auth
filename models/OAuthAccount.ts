@@ -13,7 +13,7 @@ const oauthAccountSchema = new Schema(
     provider: {
       type: String,
       required: true,
-      enum: ["google", "github", "azure"],
+      enum: ["google", "github", "azure", "facebook", "discord"],
     },
     /** The provider's stable subject id, never the email (emails change). */
     providerAccountId: { type: String, required: true, maxlength: 255 },

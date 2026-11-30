@@ -4,7 +4,8 @@ import { CheckCircle2, Clock, Fingerprint, ShieldAlert, Users, Activity, Copy, P
 import { StatCard, Badge } from "@/components/ui";
 import { Detail } from "@/components/ui/detail";
 import { ApplicationStatusToggle } from "@/components/dashboard/application-actions";
-import { requireApplicationOwnerPage } from "@/lib/authorization";
+import { requireApplicationAccessPage } from "@/lib/access";
+import { ShareLoginLink } from "@/components/dashboard/share-login-link";
 import { getApplicationStats } from "@/lib/stats";
 import { listAppUsers } from "@/lib/app-user";
 import { formatRelative } from "@/lib/cn";
@@ -17,12 +18,12 @@ export default async function ApplicationOverviewPage({
   params,
 }: PageProps<"/dashboard/applications/[appId]">) {
   const { appId } = await params;
-  // Ownership verified by the layout, re-verified here for the data read.
-  const application = await requireApplicationOwnerPage(appId);
+  // Access verified by the layout, re-verified here for the data read.
+  const { isOwner: owner, application, scope } = await requireApplicationAccessPage(appId);
 
   const [stats, recentUsers] = await Promise.all([
-    getApplicationStats(appId),
-    listAppUsers(appId, { page: 1, limit: 5 }),
+    getApplicationStats(appId, scope),
+    listAppUsers(appId, { page: 1, limit: 5, scope }),
   ]);
 
   return (
@@ -36,22 +37,28 @@ export default async function ApplicationOverviewPage({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Devices" value={stats.totalDevices} icon={Fingerprint} tone="info" />
-        <StatCard
-          label="Live sessions"
-          value={stats.activeSessions}
-          icon={Activity}
-          tone="info"
-        />
-        <StatCard
-          label="Failed logins"
-          value={stats.failuresLast7Days}
-          icon={ShieldAlert}
-          tone={stats.failuresLast7Days > 0 ? "warn" : "neutral"}
-          hint="Last 7 days"
-        />
+        {owner ? (
+          <>
+            <StatCard
+              label="Live sessions"
+              value={stats.activeSessions}
+              icon={Activity}
+              tone="info"
+            />
+            <StatCard
+              label="Failed logins"
+              value={stats.failuresLast7Days}
+              icon={ShieldAlert}
+              tone={stats.failuresLast7Days > 0 ? "warn" : "neutral"}
+              hint="Last 7 days"
+            />
+          </>
+        ) : null}
       </div>
 
-      <ApiExample appId={application.appId} />
+      <ShareLoginLink appName={application.name} publicAppId={application.appId} />
+
+      {owner ? <ApiExample appId={application.appId} /> : null}
 
       <section className="card">
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -93,7 +100,7 @@ export default async function ApplicationOverviewPage({
         )}
       </section>
 
-      {application.status === "suspended" ? (
+      {owner && application.status === "suspended" ? (
         /*
           Persisted, not transient. An owner who stops an app and comes back
           tomorrow must still SEE that it is stopped — a toast that has already
@@ -112,6 +119,7 @@ export default async function ApplicationOverviewPage({
         </div>
       ) : null}
 
+      {owner ? (
       <section className="card p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-ink">Integration details</h2>
@@ -133,6 +141,7 @@ export default async function ApplicationOverviewPage({
           <Detail label="Secret last rotated">{formatRelative(application.appSecretRotatedAt)}</Detail>
         </div>
       </section>
+      ) : null}
     </div>
   );
 }

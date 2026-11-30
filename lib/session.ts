@@ -107,12 +107,6 @@ export async function getSessionUser(): Promise<DashboardSessionUser | null> {
   const user = await UserModel.findById(session.userId).lean();
   if (!user) return null;
 
-  // Fire-and-forget activity timestamp; never block the request on it.
-  void DashboardSessionModel.updateOne(
-    { _id: session._id },
-    { $set: { lastUsedAt: new Date() } },
-  ).catch(() => undefined);
-
   return {
     id: user._id.toString(),
     email: user.email,

@@ -99,10 +99,19 @@ export function OAuthProviderManager({
               <div>
                 <h3 className="text-[15px] font-semibold text-ink">{provider.label}</h3>
                 <p className="mt-0.5 text-[12px] text-ink-muted">
-                  {provider.hasSecret ? "Credentials saved" : "No credentials saved yet"}
+                  {provider.source === "env"
+                    ? "Configured in the environment"
+                    : provider.hasSecret
+                      ? "Credentials saved"
+                      : "No credentials saved yet"}
                   {provider.clientId ? ` · ${provider.clientId.slice(0, 18)}…` : ""}
                 </p>
               </div>
+              {provider.source === "env" ? (
+                <span className="badge border border-success-500/30 bg-success-900/50 text-success-400">
+                  Active · from .env
+                </span>
+              ) : (
               <button
                 type="button"
                 disabled={busy}
@@ -112,8 +121,16 @@ export function OAuthProviderManager({
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 {provider.enabled ? "Disable" : "Enable"}
               </button>
+              )}
             </header>
 
+            {provider.source === "env" ? (
+              <p className="mt-4 rounded-xl border border-line bg-surface-850 px-3.5 py-2.5 text-[13px] text-ink-muted">
+                This provider is on because its credentials are set in the environment. Save a client id and
+                secret here to override them and manage this provider from the panel.
+              </p>
+            ) : null}
+            <>
             <form
               onSubmit={(e) => submitCredentials(provider, e)}
               className="mt-4 grid gap-3 sm:grid-cols-2"
@@ -183,10 +200,11 @@ export function OAuthProviderManager({
                 />
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-warn-400" />
-                  Admin sign-in (never creates an account)
+                  Admin sign-in (only existing admins / ADMIN_EMAILS)
                 </span>
               </label>
             </div>
+            </>
 
             {provider.provider === "azure" ? (
               <div className="mt-4">

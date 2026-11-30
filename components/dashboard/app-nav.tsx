@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fingerprint, KeyRound, ScrollText, Users, Activity } from "lucide-react";
+import { Fingerprint, KeyRound, ScrollText, Store, Users, Activity } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 
@@ -12,15 +12,16 @@ const TABS = [
   { segment: "devices", label: "Devices", icon: Fingerprint },
   { segment: "sessions", label: "Sessions", icon: KeyRound },
   { segment: "logs", label: "Logs", icon: ScrollText },
+  { segment: "resellers", label: "Resellers", icon: Store },
 ] as const;
 
-export function AppNav({ appId }: { appId: string }) {
+export function AppNav({ appId, isOwner = true }: { appId: string; isOwner?: boolean }) {
   const pathname = usePathname();
   const base = `/dashboard/applications/${appId}`;
 
   return (
     <nav className="mt-5 -mb-6 flex gap-1 overflow-x-auto border-b border-line">
-      {TABS.map((tab) => {
+      {TABS.filter((tab) => isOwner || tab.segment === "" || tab.segment === "users" || tab.segment === "devices").map((tab) => {
         const href = tab.segment ? `${base}/${tab.segment}` : base;
         const active = tab.segment
           ? pathname.startsWith(href)

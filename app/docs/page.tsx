@@ -518,7 +518,7 @@ console.log("welcome back", data.username);`}
             <div className="mt-4 rounded-lg border border-info-500/30 bg-info-900/30 px-3.5 py-2.5">
               <p className="text-[13px] text-info-400">
                 These power the page at{" "}
-                <Code>/apps/&lt;appId&gt;/dashboard</Code>, where one of your own
+                <Code>/app/&lt;appId&gt;/dashboard</Code>, where one of your own
                 end users signs in. They are authenticated by an httpOnly
                 <Code>fa_app_session</Code> cookie and are scoped to that
                 session&apos;s own account — there is no user id in any path.

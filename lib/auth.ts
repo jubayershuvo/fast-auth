@@ -16,6 +16,7 @@ import { consumeVerificationCode, issueVerificationCode } from "@/lib/verificati
 import { maskEmail } from "@/lib/mask";
 import type { RegisterInput } from "@/lib/validation";
 import { UserModel, toPublicUser, type PublicUser } from "@/models/User";
+import { CONTACT_KEYS, type ContactKey } from "@/lib/contact-fields";
 
 /**
  * Dashboard account authentication.
@@ -676,13 +677,21 @@ export async function getCurrentUser(): Promise<DashboardSessionUser | null> {
  */
 export async function updateProfile(
   userId: string,
-  name: string,
-): Promise<DashboardSessionUser> {
+  input: { name: string; contact?: Partial<Record<ContactKey | "note", string | undefined>> },
+): Promise<PublicUser> {
   await connectToDatabase();
+
+  const update: Record<string, unknown> = { name: input.name };
+  if (input.contact) {
+    // Explicit allow-list: only the published contact channels can be written here.
+    for (const key of [...CONTACT_KEYS, "note"] as const) {
+      if (input.contact[key] !== undefined) update[`contact.${key}`] = input.contact[key];
+    }
+  }
 
   const user = await UserModel.findByIdAndUpdate(
     new Types.ObjectId(userId),
-    { $set: { name } },
+    { $set: update },
     { returnDocument: "after", runValidators: true },
   ).lean();
 

@@ -141,13 +141,36 @@ export async function registerDevice(params: {
 
 export async function listDevices(
   applicationId: string,
-  options: PaginationInput & { userId?: string; search?: string },
+  options: PaginationInput & {
+    userId?: string;
+    search?: string;
+    /**
+     * Restricts the list to devices of end users within this scope (the
+     * reseller's own users). From `appUserScope(actor)`, never the request.
+     */
+    scope?: Record<string, unknown>;
+  },
 ): Promise<{ devices: PublicDevice[]; total: number }> {
   await connectToDatabase();
-  const filter: Record<string, unknown> = {
-    applicationId: toObjectId(applicationId, "application id"),
-  };
+  const appObjectId = toObjectId(applicationId, "application id");
+  const filter: Record<string, unknown> = { applicationId: appObjectId };
   if (options.userId) filter.userId = toObjectId(options.userId, "user id");
+
+  if (options.scope && Object.keys(options.scope).length > 0) {
+    const visibleUserIds = await AppUserModel.find({
+      applicationId: appObjectId,
+      ...options.scope,
+    }).distinct("_id");
+    if (options.userId) {
+      // Asking for one user's devices is fine only if that user is in scope.
+      const wanted = String(filter.userId);
+      if (!visibleUserIds.some((id) => String(id) === wanted)) {
+        return { devices: [], total: 0 };
+      }
+    } else {
+      filter.userId = { $in: visibleUserIds };
+    }
+  }
   if (options.search) {
     // Escaped + case-insensitive across the fields an owner recognises a
     // device by. Filtering in the query (not in JS) keeps the total honest.

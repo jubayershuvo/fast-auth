@@ -14,6 +14,10 @@ import {
 import { PageHeader, StatCard, EmptyState, Badge } from "@/components/ui";
 import { requireDashboardUserPage } from "@/lib/authorization";
 import { getDashboardOverview } from "@/lib/stats";
+import { PendingInvitations } from "@/components/dashboard/pending-invitations";
+import { SharedApplications } from "@/components/dashboard/shared-applications";
+import { listAccessibleApplications } from "@/lib/access";
+import { listPendingInvitations } from "@/lib/resellers";
 import { formatRelative } from "@/lib/cn";
 
 export const metadata = { title: "Overview" };
@@ -34,14 +38,25 @@ const ACTION_TONE: Record<string, "success" | "danger" | "warn" | "info" | "neut
 /** Dashboard home: portfolio-wide totals plus a live event feed. */
 export default async function DashboardHome() {
   const user = await requireDashboardUserPage();
-  const stats = await getDashboardOverview(user.id);
+  const [stats, { shared }, invitations] = await Promise.all([
+    getDashboardOverview(user.id),
+    listAccessibleApplications(user),
+    listPendingInvitations(user.id),
+  ]);
 
   return (
-    <div className="mx-auto max-w-6xl px-5 py-7 sm:px-7 lg:px-9">
+    <div className="page page-lg">
       <PageHeader
-        title={`Welcome back, ${user.username}`}
-        description="Portfolio overview across all of your applications."
+        title={`Welcome back, ${user.name}`}
+        description="Overview across the applications you own."
       />
+
+      {invitations.length > 0 || shared.length > 0 ? (
+        <div className="mt-6 space-y-4">
+          <PendingInvitations invitations={invitations} />
+          <SharedApplications applications={shared} />
+        </div>
+      ) : null}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Applications" value={stats.applicationCount} icon={Boxes} tone="info" />

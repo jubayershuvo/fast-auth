@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { DeviceDeleteButton, DeviceEditButton } from "@/components/dashboard/device-actions";
 import { SearchFilter } from "@/components/dashboard/search-filter";
-import { requireApplicationOwnerPage } from "@/lib/authorization";
+import { requireAppUserAccessPage } from "@/lib/access";
 import { listDevices } from "@/lib/device";
 import { getAppUser } from "@/lib/app-user";
 import { paginationSchema } from "@/lib/validation";
@@ -30,7 +30,7 @@ export default async function AppUserDevicesPage({
   const { appId, userId } = await params;
   const query = await searchParams;
 
-  await requireApplicationOwnerPage(appId);
+  await requireAppUserAccessPage(appId, userId);
   // 404s if the user is not in THIS application, so a wrong appId/userId pair
   // cannot be used to probe another tenant's user.
   const user = await getAppUser(appId, userId);

@@ -29,7 +29,7 @@ export function PortalSignOut({ appId }: { appId: string }) {
       // client router cache, or the previous user's dashboard stays in memory
       // behind the redirect.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate: must discard the client router cache
-      window.location.assign(`/apps/${encodeURIComponent(appId)}/login`);
+      window.location.assign(`/app/${encodeURIComponent(appId)}/login`);
       router.refresh();
     }
   }

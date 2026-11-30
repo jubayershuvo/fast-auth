@@ -1,44 +1,58 @@
 import type { Metadata } from "next";
-import { ShieldCheck, Database, KeyRound } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 import { PageHeader } from "@/components/ui";
 import { Detail } from "@/components/ui/detail";
+import { ProfileForm } from "@/components/dashboard/profile-form";
 import { ChangePasswordForm } from "@/components/dashboard/change-password-form";
-import { ProfileNameForm } from "@/components/dashboard/profile-name-form";
+import { KeyRound } from "lucide-react";
 import { requireDashboardUserPage } from "@/lib/authorization";
 import { listActiveSessions } from "@/lib/session";
+import { listLinkedAccounts } from "@/lib/oauth-user";
+import { connectToDatabase } from "@/lib/mongodb";
 import { formatDateTime } from "@/lib/cn";
-import { env } from "@/lib/env";
+import { UserModel, toUserContact } from "@/models/User";
 
 export const metadata: Metadata = { title: "Settings" };
 
-/** Account security: change password and review active dashboard sessions. */
+/** Profile, contact card and the sessions signed in to this account. */
 export default async function SettingsPage() {
   const user = await requireDashboardUserPage();
-  const sessions = await listActiveSessions(user.id);
+  await connectToDatabase();
+  const [sessions, record, linked] = await Promise.all([
+    listActiveSessions(user.id),
+    UserModel.findById(user.id).select("contact").lean(),
+    listLinkedAccounts(user.id, "customer"),
+  ]);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-5 py-7 sm:px-7 lg:px-9">
-      <PageHeader title="Settings" description="Manage your account and active sessions." />
+    <div className="page page-md space-y-6">
+      <PageHeader title="Settings" description="Your profile, and what your customers see when they need help." />
 
-      <section className="card p-5">
+      <section className="card p-5 sm:p-6">
         <h2 className="text-sm font-semibold text-ink">Account</h2>
         <div className="mt-4 grid gap-5 sm:grid-cols-2">
           <Detail label="Email">{user.email}</Detail>
-          <Detail label="Username">{user.username}</Detail>
+          <Detail label="Signed in with">
+            {linked.length === 0 ? "—" : linked.map((item) => item.provider).join(", ")}
+          </Detail>
         </div>
-        <div className="mt-5 border-t border-line pt-4">
-          <ProfileNameForm initialName={user.name} />
+        <div className="mt-6 border-t border-line pt-6">
+          <ProfileForm
+            initialName={user.name}
+            initialContact={toUserContact(record?.contact)}
+          />
         </div>
       </section>
 
-      <section className="card p-5">
+      <section className="card p-5 sm:p-6">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
           <KeyRound className="h-4 w-4 text-ink-subtle" />
           Change password
         </h2>
         <p className="mt-1.5 text-[13px] text-ink-muted">
-          Changing your password signs you out of every other browser.
+          Changing your password signs you out of every other browser. Accounts that sign in with a
+          provider only can set a password from the sign-in page (“Forgot password”).
         </p>
         <div className="mt-4">
           <ChangePasswordForm />
@@ -57,29 +71,14 @@ export default async function SettingsPage() {
             {sessions.map((session) => (
               <li key={session._id.toString()} className="flex items-center justify-between gap-3 px-5 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-[13px] text-ink">
-                    {session.userAgent ?? "Unknown device"}
-                  </p>
+                  <p className="truncate text-[13px] text-ink">{session.userAgent ?? "Unknown device"}</p>
                   <p className="font-mono text-[11px] text-ink-subtle">{session.ip ?? "unknown ip"}</p>
                 </div>
-                <span className="shrink-0 text-[12px] text-ink-subtle">
-                  until {formatDateTime(session.expiresAt)}
-                </span>
+                <span className="shrink-0 text-[12px] text-ink-subtle">until {formatDateTime(session.expiresAt)}</span>
               </li>
             ))}
           </ul>
         )}
-      </section>
-
-      <section className="card p-5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <Database className="h-4 w-4 text-ink-subtle" />
-          Environment
-        </h2>
-        <div className="mt-4 grid gap-5 sm:grid-cols-2">
-          <Detail label="Environment">{env.isProd ? "Production" : "Development"}</Detail>
-          <Detail label="Session cookie">{env.cookieSecure ? "Secure (HTTPS only)" : "Not secure (HTTP)"}</Detail>
-        </div>
       </section>
     </div>
   );

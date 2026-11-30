@@ -27,7 +27,11 @@ function readProviders(details: unknown): OAuthProviderId[] {
   const raw = (details as { providers?: unknown }).providers;
   if (!Array.isArray(raw)) return [];
   return raw.filter((value): value is OAuthProviderId =>
-    value === "google" || value === "github" || value === "azure",
+    value === "google" ||
+    value === "github" ||
+    value === "azure" ||
+    value === "facebook" ||
+    value === "discord",
   );
 }
 

@@ -1,6 +1,6 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { unbanAppUser } from "@/lib/app-user";
-import { requireAppUser } from "@/lib/authorization";
+import { requireAppUserAccess } from "@/lib/access";
 import { unbanAppUserSchema } from "@/lib/validation";
 
 
@@ -15,7 +15,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const { appId, userId } = await ctx.params;
-    await requireAppUser(appId, userId);
+    await requireAppUserAccess(appId, userId);
 
     let input = { revokeSessions: false };
     try {

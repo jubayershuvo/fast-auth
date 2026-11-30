@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { AppUserManager } from "@/components/dashboard/app-user-manager";
-import { requireApplicationOwnerPage } from "@/lib/authorization";
+import { requireApplicationAccessPage } from "@/lib/access";
 import { listAppUsers } from "@/lib/app-user";
 import { paginationSchema } from "@/lib/validation";
 
@@ -20,9 +20,10 @@ export default async function AppUsersPage({
     search: typeof query.search === "string" ? query.search : undefined,
   });
 
-  // Ownership check before any user data is read.
-  await requireApplicationOwnerPage(appId);
-  const result = await listAppUsers(appId, options);
+  // Access check before any user data is read. A reseller's `scope` limits the
+  // list to the end users they created themselves.
+  const { isOwner, application, scope } = await requireApplicationAccessPage(appId);
+  const result = await listAppUsers(appId, { ...options, scope });
 
   return (
     <div>
@@ -33,6 +34,9 @@ export default async function AppUsersPage({
       */}
       <AppUserManager
         appId={appId}
+        publicAppId={application.appId}
+        appName={application.name}
+        isOwner={isOwner}
         users={result.users}
         total={result.total}
         search={options.search}

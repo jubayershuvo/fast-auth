@@ -6,6 +6,10 @@ import { ApplicationManager } from "@/components/dashboard/application-manager";
 import { requireDashboardUserPage } from "@/lib/authorization";
 import { listApplications } from "@/lib/application";
 import { getPlanUsage } from "@/lib/plans";
+import { PendingInvitations } from "@/components/dashboard/pending-invitations";
+import { SharedApplications } from "@/components/dashboard/shared-applications";
+import { listAccessibleApplications } from "@/lib/access";
+import { listPendingInvitations } from "@/lib/resellers";
 
 export const metadata: Metadata = { title: "Applications" };
 
@@ -13,17 +17,21 @@ export const metadata: Metadata = { title: "Applications" };
 export default async function ApplicationsPage() {
   // The ownerId comes from the session, never from the URL.
   const user = await requireDashboardUserPage();
-  const [applications, usage] = await Promise.all([
+  const [applications, usage, { shared }, invitations] = await Promise.all([
     listApplications(user.id),
     getPlanUsage(user.id),
+    listAccessibleApplications(user),
+    listPendingInvitations(user.id),
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl px-5 py-7 sm:px-7 lg:px-9">
+    <div className="page page-lg space-y-6">
       <PageHeader
         title="Applications"
         description="Each application is an isolated tenant with its own users, devices and logs."
       />
+
+      <PendingInvitations invitations={invitations} />
 
       <div className="mt-5">
         <PlanUsageBanner usage={usage} />
@@ -42,6 +50,8 @@ export default async function ApplicationsPage() {
           planLabel={usage.plan.label}
         />
       </div>
+
+      <SharedApplications applications={shared} />
     </div>
   );
 }

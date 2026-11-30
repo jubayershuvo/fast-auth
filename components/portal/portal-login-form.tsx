@@ -9,7 +9,7 @@ import { Alert, FieldError, Spinner, type AlertMessage } from "@/components/ui/a
 import { PasswordInput } from "@/components/ui/password-input";
 
 /**
- * Portal sign-in for ONE application, at `/apps/<appId>/login`.
+ * Portal sign-in for ONE application, at `/app/<appId>/login`.
  *
  * Two fields, not three. The application comes from the URL rather than an
  * input, because an end-user username is only unique *within* an application —
@@ -40,7 +40,7 @@ export function PortalLoginForm({ appId }: { appId: string }) {
         // can be called directly, and must not depend on this page's routing.
         body: { appId, username, password },
       });
-      router.replace(`/apps/${encodeURIComponent(appId)}/dashboard`);
+      router.replace(`/app/${encodeURIComponent(appId)}/dashboard`);
       router.refresh();
     } catch (error) {
       setAlert({

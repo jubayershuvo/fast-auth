@@ -3,6 +3,7 @@ import "server-only";
 import { ApiError, ErrorCode } from "@/lib/errors";
 import { connectToDatabase } from "@/lib/mongodb";
 import { decryptSecret, encryptSecret } from "@/lib/oauth-crypto";
+import { readEnvCredentials } from "@/lib/oauth-env";
 import {
   OAUTH_PROVIDERS,
   PROVIDER_DEFINITIONS,
@@ -11,7 +12,14 @@ import {
 import { OAuthProviderModel } from "@/models/OAuthProvider";
 
 /**
- * Operator-managed OAuth configuration.
+ * OAuth configuration.
+ *
+ * Two sources, in this order of precedence:
+ *   1. DATABASE — credentials saved by the operator in the admin panel
+ *      (Sign-in & email). When present they decide, including enable/disable.
+ *   2. ENVIRONMENT (`GOOGLE_CLIENT_ID` …) — the fallback for any provider with
+ *      no credentials saved in the panel; on for customers and the operator
+ *      console, and the way to bootstrap the very first operator sign-in.
  *
  * Reads return a SAFE shape: the client secret is never included, only a
  * masked hint. The plaintext exists solely inside `getProviderConfig`, which
@@ -28,6 +36,8 @@ export type SafeProviderConfig = {
   allowAdminLogin: boolean;
   settings: Record<string, unknown>;
   updatedAt: string | null;
+  /** Where the live credentials come from. `env` wins over `database`. */
+  source: "env" | "database" | "none";
 };
 
 export type ProviderConfig = {
@@ -49,6 +59,7 @@ function toSafe(
     updatedAt?: Date;
   },
 ): SafeProviderConfig {
+  const usable = Boolean(doc.clientId) && Boolean(doc.clientSecretEncrypted);
   return {
     provider: doc.provider,
     label: PROVIDER_DEFINITIONS[doc.provider].label,
@@ -59,6 +70,25 @@ function toSafe(
     allowAdminLogin: doc.allowAdminLogin,
     settings: (doc.settings ?? {}) as Record<string, unknown>,
     updatedAt: doc.updatedAt ? doc.updatedAt.toISOString() : null,
+    source: usable ? "database" : "none",
+  };
+}
+
+/** The synthetic config for a provider whose credentials are in the env. */
+function envConfig(id: OAuthProviderId): SafeProviderConfig | null {
+  const creds = readEnvCredentials(id);
+  if (!creds) return null;
+  return {
+    provider: id,
+    label: PROVIDER_DEFINITIONS[id].label,
+    enabled: true,
+    clientId: creds.clientId,
+    hasSecret: true,
+    allowCustomerLogin: true,
+    allowAdminLogin: true,
+    settings: creds.settings,
+    updatedAt: null,
+    source: "env",
   };
 }
 
@@ -75,6 +105,11 @@ export async function listProviderConfigs(): Promise<SafeProviderConfig[]> {
 
   return OAUTH_PROVIDERS.map((id) => {
     const doc = byId.get(id);
+    // Credentials saved in the admin panel win; the environment is the fallback.
+    const saved = Boolean(doc?.clientId) && Boolean(doc?.clientSecretEncrypted);
+    const fromEnv = saved ? null : envConfig(id);
+    if (fromEnv) return fromEnv;
+
     if (!doc) {
       return {
         provider: id,
@@ -86,6 +121,7 @@ export async function listProviderConfigs(): Promise<SafeProviderConfig[]> {
         allowAdminLogin: false,
         settings: {},
         updatedAt: null,
+        source: "none" as const,
       };
     }
     return toSafe(doc);
@@ -100,17 +136,24 @@ export async function listEnabledProviders(
   const field = realm === "admin" ? "allowAdminLogin" : "allowCustomerLogin";
   // Must select the secret explicitly (it is `select: false`) for the
   // "fully configured" check below to be accurate.
-  const docs = await OAuthProviderModel.find({ enabled: true, [field]: true })
+  const docs = await OAuthProviderModel.find({})
     .select("+clientSecretEncrypted")
     .lean();
+  // A provider with no client id/secret is unusable; never render a dead button.
+  const saved = new Map(
+    docs
+      .filter((doc) => Boolean(doc.clientId) && Boolean(doc.clientSecretEncrypted))
+      .map((doc) => [doc.provider as OAuthProviderId, doc]),
+  );
 
-  return docs
-    // A provider with no client id is unusable; never render a dead button.
-    .filter((doc) => Boolean(doc.clientId) && Boolean(doc.clientSecretEncrypted))
-    .map((doc) => ({
-      provider: doc.provider as OAuthProviderId,
-      label: PROVIDER_DEFINITIONS[doc.provider as OAuthProviderId].label,
-    }));
+  // Stable, deliberate order (see OAUTH_PROVIDERS). Panel-saved credentials
+  // decide (including the operator switching a provider off); otherwise the
+  // environment is the fallback.
+  return OAUTH_PROVIDERS.filter((id) => {
+    const doc = saved.get(id);
+    if (doc) return doc.enabled && Boolean(doc[field]);
+    return readEnvCredentials(id) !== null;
+  }).map((id) => ({ provider: id, label: PROVIDER_DEFINITIONS[id].label }));
 }
 
 /**
@@ -127,6 +170,12 @@ export async function getProviderConfig(
   const doc = await OAuthProviderModel.findOne({ provider })
     .select("+clientSecretEncrypted")
     .lean();
+
+  // Credentials saved in the admin panel win; the environment is the fallback.
+  if (!doc?.clientId || !doc.clientSecretEncrypted) {
+    const fromEnv = readEnvCredentials(provider);
+    if (fromEnv) return { provider, ...fromEnv };
+  }
 
   if (!doc) {
     throw new ApiError(404, ErrorCode.VALIDATION_ERROR, "Provider is not configured.");

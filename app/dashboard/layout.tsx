@@ -21,7 +21,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
 
   return (
     <ToastProvider>
-      <DashboardShell username={user.username} email={user.email}>
+      <DashboardShell name={user.name} email={user.email}>
         {children}
       </DashboardShell>
     </ToastProvider>
