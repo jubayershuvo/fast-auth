@@ -65,7 +65,7 @@ export function StatCard({
         </div>
         <span
           className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border",
             TONES[tone],
           )}
         >
@@ -90,7 +90,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface-800">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-gradient-to-br from-surface-800 to-surface-850">
         <Icon className="h-5 w-5 text-ink-subtle" />
       </span>
       <h3 className="mt-4 text-sm font-medium text-ink">{title}</h3>
@@ -125,12 +125,12 @@ export function PageHeader({
   breadcrumb?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+    <header className="flex flex-col gap-4 pb-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {breadcrumb ? <div className="mb-2">{breadcrumb}</div> : null}
-        <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{title}</h1>
         {description ? (
-          <p className="mt-1 text-sm text-ink-muted">{description}</p>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-muted">{description}</p>
         ) : null}
       </div>
       {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}

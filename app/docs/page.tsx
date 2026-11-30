@@ -380,7 +380,9 @@ console.log("welcome back", data.username);`}
                   Each user has a <Code>maxDevices</Code> allowance. The first login
                   on a new <Code>deviceId</Code> consumes a seat; later logins on the
                   same id do not. A third device on an allowance of two is rejected
-                  with <Code>DEVICE_LIMIT_REACHED</Code>.
+                  with <Code>DEVICE_LIMIT_REACHED</Code>. A <Code>maxDevices</Code> of{" "}
+                  <Code>0</Code> means <strong>unlimited</strong> devices, and responses
+                  report it as <Code>0</Code>.
                 </p>
                 <p className="mt-2 text-[13px] text-ink-subtle">
                   Be aware: <Code>deviceId</Code> is supplied by your client, so a

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Ban, Mail, MailCheck, Trash2, UserPlus, UsersRound, Undo2 } from "lucide-react";
 
@@ -159,7 +160,16 @@ export function ResellerManager({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
-                      {label}
+                      {reseller.userId ? (
+                        <Link
+                          href={`/dashboard/applications/${appId}/resellers/${reseller.userId}`}
+                          className="hover:text-brand-400 hover:underline"
+                        >
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      )}
                       {suspended ? (
                         <span className="badge border border-danger-500/30 bg-danger-900/50 text-danger-400">Suspended</span>
                       ) : null}
@@ -171,6 +181,14 @@ export function ResellerManager({
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {reseller.userId ? (
+                      <Link
+                        href={`/dashboard/applications/${appId}/resellers/${reseller.userId}`}
+                        className="btn btn-sm btn-secondary"
+                      >
+                        Details
+                      </Link>
+                    ) : null}
                     <button
                       type="button"
                       disabled={pending}

@@ -1,4 +1,9 @@
-import { CONTACT_FIELDS, CONTACT_NOTE_MAX, type ContactKey } from "@/lib/contact-fields";
+import {
+  CONTACT_LINKS_MAX,
+  CONTACT_NOTE_MAX,
+  CONTACT_VALUE_MAX,
+  PLATFORM_IDS,
+} from "@/lib/contact-fields";
 import { z } from "zod";
 
 import { MAX_PASSWORD_BYTES } from "@/lib/password";
@@ -259,26 +264,27 @@ export type RequestPasswordResetInput = z.infer<typeof requestPasswordResetSchem
 export type VerifyPasswordResetCodeInput = z.infer<typeof verifyPasswordResetCodeSchema>;
 export type ResetPasswordWithCodeInput = z.infer<typeof resetPasswordWithCodeSchema>;
 
-/** One optional contact line. Control characters are stripped; length-capped. */
-function contactField(max: number) {
-  return z
-    .string()
-    .transform((value) => value.replace(/[\u0000-\u001F\u007F]/g, "").trim())
-    .pipe(z.string().max(max, `Must be at most ${max} characters.`))
-    .optional();
-}
+/** Strip control characters and surrounding whitespace from free text. */
+const cleanText = (value: string) => value.replace(/[\u0000-\u001F\u007F]/g, "").trim();
 
 /**
- * How an Admin or reseller wants to be reached by the end users they sold to.
- * Free text on purpose: phone numbers, @handles, wa.me links and URLs are all
- * legitimate, and over-validating only turns away real contact details.
+ * One contact entry: a platform from the fixed catalogue and what to show. Free
+ * text on purpose — a number, a @handle and a URL are all legitimate — but the
+ * platform must be a known one and nothing is ever rendered as a link unless it
+ * passes that platform's own `href` rule.
  */
-export const contactSchema = z.object({
-  ...Object.fromEntries(CONTACT_FIELDS.map((field) => [field.key, contactField(field.max)])),
-  note: contactField(CONTACT_NOTE_MAX),
-} as Record<ContactKey | "note", ReturnType<typeof contactField>>);
+export const contactLinkSchema = z.object({
+  platform: z.enum(PLATFORM_IDS),
+  value: z
+    .string()
+    .transform(cleanText)
+    .pipe(z.string().min(1, "Enter a value.").max(CONTACT_VALUE_MAX, `At most ${CONTACT_VALUE_MAX} characters.`)),
+});
 
-export type ContactInput = z.infer<typeof contactSchema>;
+export type ContactInput = {
+  note?: string;
+  links?: z.infer<typeof contactLinkSchema>[];
+};
 
 /**
  * The signed-in customer's own profile.
@@ -288,7 +294,14 @@ export type ContactInput = z.infer<typeof contactSchema>;
  */
 export const updateProfileSchema = z.object({
   name: nameSchema,
-  contact: contactSchema.optional(),
+  /** Short free text shown above the contact entries (support hours, …). */
+  note: z
+    .string()
+    .transform(cleanText)
+    .pipe(z.string().max(CONTACT_NOTE_MAX, `At most ${CONTACT_NOTE_MAX} characters.`))
+    .optional(),
+  /** The full list: what is sent REPLACES what was stored. */
+  links: z.array(contactLinkSchema).max(CONTACT_LINKS_MAX).optional(),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
@@ -352,7 +365,8 @@ export const createAppUserSchema = z.object({
   name: nameSchema,
   username: appUserUsernameSchema,
   password: appUserPasswordSchema,
-  maxDevices: z.coerce.number().int().min(1).max(100).default(1),
+  // 1-100, or 0 for unlimited devices.
+  maxDevices: z.coerce.number().int().min(0).max(100).default(1),
   expiresAt: expirationSchema.default(null),
   notes: z.string().trim().max(500).default(""),
 });
@@ -421,7 +435,7 @@ export const updateAppUserSchema = z
   .object({
     name: nameSchema.optional(),
     notes: z.string().trim().max(500).optional(),
-    maxDevices: z.coerce.number().int().min(1).max(100).optional(),
+    maxDevices: z.coerce.number().int().min(0).max(100).optional(),
     expiresAt: expirationSchema.optional(),
     // Same permissive rule as creation: an owner setting an end user's
     // password is subject to exactly the same constraint, so a password that
@@ -440,9 +454,11 @@ export type UpdateAppUserInput = z.infer<typeof updateAppUserSchema>;
  *  - `days` + `from: "previous"` -> continues from the current expiry, which
  *    is how an owner restores an already-expired account for exactly the
  *    period originally granted.
+ *  - `days: "lifetime"`          -> clears the expiry; `from` is irrelevant.
  */
 export const extendAppUserSchema = z.object({
-  days: z.coerce.number().int().min(1).max(3650),
+  /** A number of days, or "lifetime" to remove the expiry entirely. */
+  days: z.union([z.literal("lifetime"), z.coerce.number().int().min(1).max(3650)]),
   from: z.enum(["now", "previous"]).default("now"),
 });
 

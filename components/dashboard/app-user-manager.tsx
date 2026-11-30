@@ -13,7 +13,9 @@ import { useToast } from "@/components/ui/toast";
 import { SearchFilter } from "@/components/dashboard/search-filter";
 import { Modal } from "@/components/ui/modal";
 import { CopyButton } from "@/components/ui/copy-button";
+import { formatDeviceLimit } from "@/lib/device-limit";
 import { ShareCredentials } from "@/components/ui/share-credentials";
+import { DeviceLimitEditor } from "@/components/dashboard/device-limit-editor";
 import type { PublicAppUser } from "@/models/AppUser";
 import { ActionDialog, CreateUserModal, inDays } from "./user-dialogs";
 import { BanUserDialog, ExtendUserDialog, type UserAction } from "./user-action-dialogs";
@@ -32,6 +34,8 @@ export function AppUserManager({
   users,
   total = users.length,
   search,
+  listPath,
+  hideCreate = false,
 }: {
   appId: string;
   /** The public `fa_…` id, used to build the buyer's login link. */
@@ -42,6 +46,10 @@ export function AppUserManager({
   users: PublicAppUser[];
   /** Total matching the query, which may exceed `users` on a later page. */
   total?: number;
+  /** Where the search box submits. Defaults to the application's users page. */
+  listPath?: string;
+  /** Hide "New user" — used on a reseller's page, where accounts are THEIRS to create. */
+  hideCreate?: boolean;
   /** Active search term, used only to word the empty state. */
   search?: string;
 }) {
@@ -63,7 +71,7 @@ export function AppUserManager({
 
   const [banReason, setBanReason] = useState("");
   const [banRevoke, setBanRevoke] = useState(true);
-  const [extendDays, setExtendDays] = useState<number>(30);
+  const [extendDays, setExtendDays] = useState<number | "lifetime">(30);
   const [extendFrom, setExtendFrom] = useState<"now" | "previous">("now");
 
   const base = `/api/dashboard/applications/${appId}/users`;
@@ -133,11 +141,64 @@ export function AppUserManager({
   // Hoisted so the populated header and the empty state share one button.
   // Defining it per branch previously left the empty state with no way to
   // create the very first end user.
-  const createButton = (
+  const createButton = hideCreate ? null : (
     <button type="button" onClick={() => { setCreating(true); close(); }} className="btn btn-md btn-primary">
       <Plus className="h-4 w-4" />
       New user
     </button>
+  );
+
+  /** The per-user action cluster, shared by the desktop table and the mobile cards. */
+  const rowActions = (user: PublicAppUser) => (
+      <div className="flex flex-wrap items-center gap-1">
+        <DeviceLimitEditor
+          appId={appId}
+          userId={user.id}
+          username={user.username}
+          current={user.maxDevices}
+          variant="icon"
+        />
+        <ShareMenu publicAppId={publicAppId} username={user.username} />
+        {user.isBanned ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(
+              () => apiFetch(`${base}/${user.id}/unban`, { method: "POST", body: {} }),
+              `${user.username} unbanned`,
+            )}
+            className="btn btn-sm btn-ghost"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            Unban
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setBanReason(""); open({ kind: "ban", user }); }}
+            className="btn btn-sm btn-ghost"
+          >
+            <ShieldBan className="h-3.5 w-3.5" />
+            Ban
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => open({ kind: "extend", user })}
+          className="btn btn-sm btn-ghost"
+        >
+          <CalendarPlus className="h-3.5 w-3.5" />
+          Extend
+        </button>
+        <button
+          type="button"
+          onClick={() => open({ kind: "delete", user })}
+          className="btn btn-sm btn-ghost text-danger-400"
+          aria-label={`Delete ${user.username}`}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
   );
 
   return (
@@ -166,16 +227,74 @@ export function AppUserManager({
               </p>
             </div>
             <SearchFilter
-              action={`/dashboard/applications/${appId}/users`}
+              action={listPath ?? `/dashboard/applications/${appId}/users`}
               search={search}
               placeholder="Search username…"
               className="w-full sm:w-auto sm:min-w-[16rem]"
             />
           </div>
 
-          <div className="card overflow-hidden">
+          {/* Phones and small tablets: one card per user. */}
+          <ul className="space-y-3 md:hidden">
+            {users.map((user) => (
+              <li key={user.id} className="card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <Link href={`/dashboard/applications/${appId}/users/${user.id}`} className="min-w-0">
+                    <span className="block truncate text-[15px] font-medium">{user.name}</span>
+                    <span className="block truncate font-mono text-[12px] text-ink-subtle">{user.username}</span>
+                  </Link>
+                  {user.isBanned ? (
+                    <span className="badge border border-danger-500/30 bg-danger-900/50 text-danger-400">Banned</span>
+                  ) : user.isExpired ? (
+                    <span className="badge border border-warn-500/30 bg-warn-900/50 text-warn-400">Expired</span>
+                  ) : (
+                    <span className="badge border border-success-500/30 bg-success-900/50 text-success-400">Active</span>
+                  )}
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wide text-ink-subtle">Expires</dt>
+                    <dd className="text-ink-muted">
+                      {user.expiresAt === null ? "Lifetime" : new Date(user.expiresAt).toLocaleDateString("en-GB")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wide text-ink-subtle">Devices</dt>
+                    <dd className="tnum text-ink-muted">{formatDeviceLimit(user.maxDevices)}</dd>
+                  </div>
+                  {isOwner ? (
+                    <div>
+                      <dt className="text-[11px] uppercase tracking-wide text-ink-subtle">Created by</dt>
+                      <dd className="text-ink-muted">
+                        {user.createdByRole === "reseller" && user.createdById ? (
+                          <Link
+                            href={`/dashboard/applications/${appId}/resellers/${user.createdById}`}
+                            className="text-info-400 hover:underline"
+                          >
+                            {user.createdByName ?? "Reseller"} →
+                          </Link>
+                        ) : (
+                          "You"
+                        )}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wide text-ink-subtle">Last login</dt>
+                    <dd className="text-ink-muted">
+                      {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString("en-GB") : "Never"}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="mt-3 border-t border-line pt-3">{rowActions(user)}</div>
+              </li>
+            ))}
+          </ul>
+
+          {/* md and up: the full table. */}
+          <div className="card hidden overflow-hidden md:block">
             <TableScroll label="End users">
-          <table className="w-full min-w-[860px]">
+          <table className="w-full min-w-[820px]">
             <thead className="border-b border-line bg-surface-850">
               <tr>
                 <th className="table-head">Username</th>
@@ -218,13 +337,17 @@ export function AppUserManager({
                       ? "Lifetime"
                       : new Date(user.expiresAt).toLocaleDateString("en-GB")}
                   </td>
-                  <td className="table-cell tnum text-ink-muted">{user.maxDevices}</td>
+                  <td className="table-cell tnum text-ink-muted">{formatDeviceLimit(user.maxDevices)}</td>
                   {isOwner ? (
                     <td className="table-cell text-ink-muted">
                       {user.createdByRole === "reseller" ? (
-                        <span className="badge border border-info-500/30 bg-info-900/50 text-info-400">
-                          {user.createdByName ?? "Reseller"}
-                        </span>
+                        <Link
+                          href={`/dashboard/applications/${appId}/resellers/${user.createdById}`}
+                          className="badge border border-info-500/30 bg-info-900/50 text-info-400 transition-colors hover:border-info-400 hover:bg-info-900"
+                          title="View reseller"
+                        >
+                          {user.createdByName ?? "Reseller"} →
+                        </Link>
                       ) : (
                         <span className="text-[13px]">You</span>
                       )}
@@ -234,48 +357,7 @@ export function AppUserManager({
                     {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("en-GB") : "Never"}
                   </td>
                   <td className="table-cell">
-                    <div className="flex items-center justify-end gap-1">
-                      <ShareMenu publicAppId={publicAppId} username={user.username} />
-                      {user.isBanned ? (
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => run(
-                            () => apiFetch(`${base}/${user.id}/unban`, { method: "POST", body: {} }),
-                            `${user.username} unbanned`,
-                          )}
-                          className="btn btn-sm btn-ghost"
-                        >
-                          <Undo2 className="h-3.5 w-3.5" />
-                          Unban
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => { setBanReason(""); open({ kind: "ban", user }); }}
-                          className="btn btn-sm btn-ghost"
-                        >
-                          <ShieldBan className="h-3.5 w-3.5" />
-                          Ban
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => open({ kind: "extend", user })}
-                        className="btn btn-sm btn-ghost"
-                      >
-                        <CalendarPlus className="h-3.5 w-3.5" />
-                        Extend
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => open({ kind: "delete", user })}
-                        className="btn btn-sm btn-ghost text-danger-400"
-                        aria-label={`Delete ${user.username}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    {rowActions(user)}
                   </td>
                 </tr>
               ))}
@@ -366,9 +448,10 @@ export function AppUserManager({
           void run(
             () => apiFetch(`${base}/${action.user.id}/extend`, {
               method: "POST",
-              body: { days: extendDays, from: extendFrom },
+              // Lifetime has no "from": only send it for a numeric extension.
+              body: extendDays === "lifetime" ? { days: "lifetime" } : { days: extendDays, from: extendFrom },
             }),
-            "Expiry extended",
+            extendDays === "lifetime" ? "Set to lifetime" : "Expiry extended",
           );
         }}
       />

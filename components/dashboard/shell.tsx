@@ -43,9 +43,9 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors",
+        "group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition-colors",
         active
-          ? "bg-brand-600/12 font-medium text-ink"
+          ? "bg-gradient-to-r from-brand-600/25 to-brand-600/5 font-medium text-ink"
           : "text-ink-muted hover:bg-surface-850 hover:text-ink",
       )}
     >
@@ -132,7 +132,7 @@ export function Sidebar({ name, email }: { name: string; email: string }) {
       ) : null}
 
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-7 border-r border-line bg-surface-950 py-5 lg:flex">
+      <aside className="sticky top-3 m-3 mr-0 hidden h-[calc(100vh-1.5rem)] w-[256px] shrink-0 flex-col gap-7 rounded-3xl border border-line bg-surface-900/70 py-5 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:flex">
         <div className="px-6">
           <BrandLink href="/dashboard" />
         </div>
@@ -156,9 +156,10 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row">
+    <div className="relative flex min-h-screen flex-col lg:flex-row">
+      <div className="pointer-events-none fixed inset-0 bg-aurora" aria-hidden />
       <Sidebar name={name} email={email} />
-      <main className="min-w-0 flex-1">{children}</main>
+      <main className="relative min-w-0 flex-1">{children}</main>
     </div>
   );
 }

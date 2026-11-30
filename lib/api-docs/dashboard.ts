@@ -612,7 +612,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
       { name: "name", in: "body", type: "string", required: true, description: "Display name, 1–80 chars. Shown in your user list; the client authenticates with `username` below.", example: "Peter Player" },
       { name: "username", in: "body", type: "string", required: true, description: "Up to 254 characters, any characters except control codes, unique within this app. Case-insensitive — an opaque token or an email address is fine.", example: "player123" },
       { name: "password", in: "body", type: "string", required: true, description: "Any characters, 1–72 bytes. No character-class rules: end-user credentials are your product's business.", example: "x" },
-      { name: "maxDevices", in: "body", type: "number", required: false, description: "Device seats, 1–100. Default 1." },
+      { name: "maxDevices", in: "body", type: "number", required: false, description: "Device seats, 1–100, or 0 for unlimited. Default 1." },
       {
         name: "expiresAt",
         in: "body",
@@ -677,7 +677,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
       { name: "name", in: "body", type: "string", required: false, description: "New display name, 1–80 chars.", example: "Peter Player" },
-      { name: "maxDevices", in: "body", type: "number", required: false, description: "New seat count, 1–100." },
+      { name: "maxDevices", in: "body", type: "number", required: false, description: "New seat count, 1–100, or 0 for unlimited." },
       { name: "expiresAt", in: "body", type: "string | null", required: false, description: 'ISO-8601, `"lifetime"` or `null`.' },
       { name: "password", in: "body", type: "string", required: false, description: "New password; revokes all sessions." },
       { name: "notes", in: "body", type: "string", required: false, description: "Private note." },
@@ -774,7 +774,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
-      { name: "days", in: "body", type: "number", required: true, description: "1–3650 days to add." },
+      { name: "days", in: "body", type: "number | \"lifetime\"", required: true, description: "1–3650 days to add, or `\"lifetime\"` to remove the expiry (then `from` is ignored)." },
       { name: "from", in: "body", type: "string", required: false, description: '`"now"` (default) or `"previous"`.' },
     ],
     requestExample: {

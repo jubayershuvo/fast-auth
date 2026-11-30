@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   FastAuth design system — dark-first SaaS theme
+   FastAuth design system — "Aurora" theme — violet, glass and pills
    Tailwind v4: tokens declared in @theme become real utilities
    (e.g. --color-surface-900 => bg-surface-900).
    ========================================================================== */
@@ -39,7 +39,7 @@
   --color-ink-muted: var(--ink-muted);
   --color-ink-subtle: var(--ink-subtle);
 
-  /* Brand — indigo/violet gradient. */
+  /* Brand — violet, with a fuchsia accent used in gradients. */
   --color-brand-300: var(--brand-300);
   --color-brand-400: var(--brand-400);
   --color-brand-500: var(--brand-500);
@@ -63,7 +63,7 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --radius-card: 1rem;
+  --radius-card: 1.25rem;
 }
 
 /* ==========================================================================
@@ -86,29 +86,29 @@
   color-scheme: dark;
 
   --grid-ink: #ffffff;
-  --glow-brand: rgba(20, 184, 166, 0.16);
-  --glow-info: rgba(56, 189, 248, 0.08);
+  --glow-brand: rgba(139, 92, 246, 0.22);
+  --glow-info: rgba(236, 72, 153, 0.10);
 
-  --canvas: #07090b;
-  --surface-950: #0a0d10;
-  --surface-900: #0f1317;
-  --surface-850: #131820;
-  --surface-800: #1a2029;
-  --surface-700: #242a34;
-  --surface-600: #333b48;
+  --canvas: #0a0a12;
+  --surface-950: #0d0d18;
+  --surface-900: #12121f;
+  --surface-850: #181829;
+  --surface-800: #20203a;
+  --surface-700: #2b2b49;
+  --surface-600: #3b3b5e;
 
-  --line: #1f2630;
-  --line-strong: #2e3542;
+  --line: #232338;
+  --line-strong: #35354f;
 
-  --ink: #eef1f6;
-  --ink-muted: #9aa4b5;
-  --ink-subtle: #6b7688;
+  --ink: #f1f0fb;
+  --ink-muted: #a6a5c4;
+  --ink-subtle: #78779a;
 
-  --brand-300: #5eead4;
-  --brand-400: #2dd4bf;
-  --brand-500: #14b8a6;
-  --brand-600: #0d9488;
-  --brand-700: #0f766e;
+  --brand-300: #c4b5fd;
+  --brand-400: #a78bfa;
+  --brand-500: #8b5cf6;
+  --brand-600: #7c3aed;
+  --brand-700: #6d28d9;
 
   --success-400: #4ade80;
   --success-500: #22c55e;
@@ -143,29 +143,29 @@
   /* Decorative only — the glow is softened for light, where a wash of colour
      over white reads as a stain rather than as atmosphere. */
   --grid-ink: #0b1220;
-  --glow-brand: rgba(20, 184, 166, 0.10);
-  --glow-info: rgba(56, 189, 248, 0.07);
+  --glow-brand: rgba(139, 92, 246, 0.14);
+  --glow-info: rgba(236, 72, 153, 0.07);
 
-  --canvas: #f3f6f6;
+  --canvas: #f5f4fc;
   --surface-950: #ffffff;
   --surface-900: #ffffff;
-  --surface-850: #f7faf9;
-  --surface-800: #eef1f7;
-  --surface-700: #e2e7f0;
-  --surface-600: #cfd6e4;
+  --surface-850: #f8f7ff;
+  --surface-800: #efedfa;
+  --surface-700: #e3e0f4;
+  --surface-600: #d0cbe8;
 
-  --line: #dfe4ed;
-  --line-strong: #c3cbd9;
+  --line: #e3e0f2;
+  --line-strong: #c9c4e2;
 
-  --ink: #10141b;
-  --ink-muted: #4d5769;
-  --ink-subtle: #6b7688;
+  --ink: #14122b;
+  --ink-muted: #504d73;
+  --ink-subtle: #6f6c94;
 
-  --brand-300: #0f766e;
-  --brand-400: #0f766e;
-  --brand-500: #0d9488;
-  --brand-600: #0d9488;
-  --brand-700: #115e59;
+  --brand-300: #6d28d9;
+  --brand-400: #6d28d9;
+  --brand-500: #7c3aed;
+  --brand-600: #7c3aed;
+  --brand-700: #5b21b6;
 
   --success-400: #15803d;
   --success-500: #16a34a;
@@ -193,29 +193,29 @@
     color-scheme: light;
 
     --grid-ink: #0b1220;
-    --glow-brand: rgba(20, 184, 166, 0.10);
-    --glow-info: rgba(56, 189, 248, 0.07);
+    --glow-brand: rgba(139, 92, 246, 0.14);
+    --glow-info: rgba(236, 72, 153, 0.07);
 
-    --canvas: #f3f6f6;
+    --canvas: #f5f4fc;
     --surface-950: #ffffff;
     --surface-900: #ffffff;
-    --surface-850: #f7faf9;
-    --surface-800: #eef1f7;
-    --surface-700: #e2e7f0;
-    --surface-600: #cfd6e4;
+    --surface-850: #f8f7ff;
+    --surface-800: #efedfa;
+    --surface-700: #e3e0f4;
+    --surface-600: #d0cbe8;
 
-    --line: #dfe4ed;
-    --line-strong: #c3cbd9;
+    --line: #e3e0f2;
+    --line-strong: #c9c4e2;
 
-    --ink: #10141b;
-    --ink-muted: #4d5769;
-    --ink-subtle: #6b7688;
+    --ink: #14122b;
+    --ink-muted: #504d73;
+    --ink-subtle: #6f6c94;
 
-    --brand-300: #0f766e;
-    --brand-400: #0f766e;
-    --brand-500: #0d9488;
-    --brand-600: #0d9488;
-    --brand-700: #115e59;
+    --brand-300: #6d28d9;
+    --brand-400: #6d28d9;
+    --brand-500: #7c3aed;
+    --brand-600: #7c3aed;
+    --brand-700: #5b21b6;
 
     --success-400: #15803d;
     --success-500: #16a34a;
@@ -296,7 +296,22 @@ body {
 .bg-glow {
   background:
     radial-gradient(60rem 32rem at 50% -12%, var(--glow-brand), transparent 65%),
-    radial-gradient(40rem 24rem at 85% 8%, var(--glow-info), transparent 60%);
+    radial-gradient(40rem 24rem at 90% 6%, var(--glow-info), transparent 60%);
+}
+
+/* Soft aurora wash behind app screens: fixed, so it frames the page without
+   scrolling away. Purely decorative. */
+.bg-aurora {
+  background:
+    radial-gradient(48rem 26rem at 8% -6%, var(--glow-brand), transparent 62%),
+    radial-gradient(36rem 22rem at 100% 0%, var(--glow-info), transparent 60%);
+}
+
+.gradient-text {
+  background-image: linear-gradient(100deg, var(--brand-300), #f472b6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Tabular figures keep metric/stat columns visually aligned. */
@@ -310,25 +325,28 @@ body {
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium
-           transition-all duration-150 focus-visible:outline-none focus-visible:ring-2
+    @apply inline-flex items-center justify-center gap-2 rounded-full text-sm font-medium
+           transition-all duration-200 focus-visible:outline-none focus-visible:ring-2
            focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas
-           active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+           active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
   .btn-md {
-    @apply h-10 px-4;
+    @apply h-10 px-5;
   }
   .btn-sm {
-    @apply h-8 px-3 text-[13px];
+    @apply h-8 px-3.5 text-[13px];
   }
   .btn-primary {
-    @apply bg-brand-600 text-white shadow-sm shadow-brand-700/30 hover:bg-brand-500;
+    @apply bg-gradient-to-b from-brand-500 to-brand-600 text-white
+           shadow-[0_6px_18px_-6px_var(--brand-600),inset_0_1px_0_0_rgba(255,255,255,0.22)]
+           hover:from-brand-400 hover:to-brand-500 hover:-translate-y-px;
   }
   .btn-secondary {
-    @apply bg-surface-900 text-ink border border-line-strong hover:bg-surface-800;
+    @apply bg-surface-900/70 text-ink border border-line-strong backdrop-blur
+           hover:bg-surface-800 hover:border-brand-500/40;
   }
   .btn-ghost {
-    @apply text-ink-muted hover:text-ink hover:bg-surface-800;
+    @apply text-ink-muted hover:text-ink hover:bg-surface-800/80;
   }
   .btn-danger {
     @apply bg-danger-500 text-white hover:bg-danger-400;
@@ -337,12 +355,14 @@ body {
     @apply bg-danger-900/60 text-danger-400 border border-danger-500/30 hover:bg-danger-900;
   }
 
+  /* Glass card: translucent, hairline ring, soft depth. */
   .card {
-    @apply rounded-[var(--radius-card)] border border-line bg-surface-900 shadow-[0_1px_0_0_rgba(255,255,255,0.02)_inset,0_8px_24px_-16px_rgba(0,0,0,0.35)];
+    @apply rounded-[var(--radius-card)] border border-line bg-surface-900/80 backdrop-blur-xl
+           shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset,0_18px_40px_-24px_rgba(0,0,0,0.55)];
   }
   /* A quieter container for grouped content inside a card. */
   .well {
-    @apply rounded-xl border border-line bg-surface-850;
+    @apply rounded-2xl border border-line bg-surface-850/70;
   }
 
   .label {
@@ -350,9 +370,9 @@ body {
   }
 
   .input {
-    @apply h-10 w-full rounded-xl border border-line-strong bg-surface-950 px-3 text-sm text-ink
+    @apply h-10 w-full rounded-xl border border-line-strong bg-surface-950/70 px-3.5 text-sm text-ink
            placeholder:text-ink-subtle transition-colors
-           focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30
+           focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15
            disabled:opacity-50;
   }
   .input-error {
@@ -365,7 +385,7 @@ body {
   }
 
   .table-head {
-    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-subtle bg-surface-850/60;
+    @apply px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-subtle bg-surface-850/60;
   }
   .table-cell {
     @apply px-4 py-3 text-sm text-ink;
@@ -379,7 +399,15 @@ body {
     @apply max-w-4xl;
   }
   .page-lg {
-    @apply max-w-6xl;
+    @apply max-w-6xl 2xl:max-w-7xl;
+  }
+
+  /* Hide the scrollbar on swipeable strips (tab bars) but keep them scrollable. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 
   /* Small uppercase section label used above groups of controls. */

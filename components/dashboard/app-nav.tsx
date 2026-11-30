@@ -20,7 +20,7 @@ export function AppNav({ appId, isOwner = true }: { appId: string; isOwner?: boo
   const base = `/dashboard/applications/${appId}`;
 
   return (
-    <nav className="mt-5 -mb-6 flex gap-1 overflow-x-auto border-b border-line">
+    <nav className="scrollbar-none mt-5 -mb-6 flex gap-1 overflow-x-auto border-b border-line">
       {TABS.filter((tab) => isOwner || tab.segment === "" || tab.segment === "users" || tab.segment === "devices").map((tab) => {
         const href = tab.segment ? `${base}/${tab.segment}` : base;
         const active = tab.segment

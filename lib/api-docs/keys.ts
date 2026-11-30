@@ -389,7 +389,7 @@ export const KEY_ENDPOINTS: EndpointDoc[] = [
       { name: "username", in: "body", type: "string", required: true, description: "Login handle, 3–32 chars. Unique within this application only.", example: "player123" },
       { name: "name", in: "body", type: "string", required: true, description: "Display name, 1–80 characters.", example: "Player One" },
       { name: "password", in: "body", type: "string", required: true, description: "8+ chars with upper case, lower case and a number.", example: "Secret123" },
-      { name: "maxDevices", in: "body", type: "number", required: false, description: "Concurrent device seats, 1–100. Default 1." },
+      { name: "maxDevices", in: "body", type: "number", required: false, description: "Concurrent device seats, 1–100, or 0 for unlimited. Default 1." },
       { name: "expiresAt", in: "body", type: "string", required: false, description: "ISO-8601 instant, `\"lifetime\"`, or `null`." },
       { name: "notes", in: "body", type: "string", required: false, description: "Private note, up to 500 characters." },
     ],
@@ -493,7 +493,7 @@ export const KEY_ENDPOINTS: EndpointDoc[] = [
       { name: "X-Api-Key", in: "header", type: "string", required: true, description: "Any valid key." },
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "Application-user ObjectId." },
-      { name: "days", in: "body", type: "number", required: true, description: "1–3650 days to add.", example: "30" },
+      { name: "days", in: "body", type: "number | \"lifetime\"", required: true, description: "1–3650 days to add, or `\"lifetime\"` to remove the expiry (then `from` is ignored).", example: "30" },
       { name: "from", in: "body", type: "string", required: false, description: "`now` (default) or `previous`." },
     ],
     requestExample: {

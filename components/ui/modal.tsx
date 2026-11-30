@@ -79,7 +79,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          "relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface-900 shadow-2xl sm:rounded-2xl",
+          "relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface-900 shadow-2xl sm:rounded-2xl",
           width,
         )}
       >

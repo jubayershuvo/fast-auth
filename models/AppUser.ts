@@ -61,7 +61,8 @@ const appUserSchema = new Schema(
      */
     expiresAt: { type: Date, default: null },
     /** Set when an owner overrides maxDevices per user. */
-    maxDevices: { type: Number, default: 1, min: 1, max: 100 },
+    // 1-100, or 0 = unlimited (see lib/device-limit.ts).
+    maxDevices: { type: Number, default: 1, min: 0, max: 100 },
 
     lastLoginAt: { type: Date, default: null },
     notes: { type: String, default: "", maxlength: 500 },

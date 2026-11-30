@@ -433,6 +433,26 @@ export async function extendAppUser(
   }).lean();
   if (!user) throw ApiError.notFound("User not found.");
 
+  // Lifetime: there is nothing to count from, so no anchor is needed.
+  if (input.days === "lifetime") {
+    const lifetime = await AppUserModel.findOneAndUpdate(
+      { _id: userObjectId, applicationId: appObjectId },
+      { $set: { expiresAt: null } },
+      { returnDocument: "after", runValidators: true },
+    ).lean();
+    if (!lifetime) throw ApiError.notFound("User not found.");
+
+    await recordAuthEvent({
+      applicationId: appObjectId,
+      userId: userObjectId,
+      username: lifetime.username,
+      action: AuthAction.USER_UPDATED,
+      success: true,
+      reason: "EXTENDED_LIFETIME",
+    });
+    return toPublicAppUser(lifetime);
+  }
+
   const DAY_MS = 86_400_000;
   const base =
     input.from === "previous"

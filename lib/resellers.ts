@@ -10,8 +10,8 @@ import { generateToken, hashToken } from "@/lib/tokens";
 import { ApplicationModel } from "@/models/Application";
 import { AppMemberModel, type PublicAppMember } from "@/models/AppMember";
 import { AppUserModel } from "@/models/AppUser";
+import { DeviceModel } from "@/models/Device";
 import { UserModel, toUserContact, type UserContact } from "@/models/User";
-import type { ContactKey } from "@/lib/contact-fields";
 
 /**
  * Resellers — per-application memberships.
@@ -171,6 +171,7 @@ async function toPublicMember(
     id: member._id.toString(),
     applicationId: member.applicationId.toString(),
     email: member.email,
+    userId: member.userId ? member.userId.toString() : null,
     name: user ? user.name?.trim() || user.username : null,
     status: member.status,
     isExpired: member.status === "pending" && member.expiresAt.getTime() <= Date.now(),
@@ -208,6 +209,7 @@ export async function listMembers(applicationId: string): Promise<PublicAppMembe
     id: member._id.toString(),
     applicationId: member.applicationId.toString(),
     email: member.email,
+    userId: member.userId ? member.userId.toString() : null,
     name: member.userId ? (names.get(member.userId.toString()) ?? null) : null,
     status: member.status,
     isExpired: member.status === "pending" && member.expiresAt.getTime() <= Date.now(),
@@ -216,6 +218,83 @@ export async function listMembers(applicationId: string): Promise<PublicAppMembe
     createdAt: member.createdAt.toISOString(),
     acceptedAt: member.acceptedAt ? member.acceptedAt.toISOString() : null,
   }));
+}
+
+export type ResellerDetail = {
+  member: PublicAppMember;
+  /** The reseller's own account: who they are and how to reach them. */
+  profile: {
+    id: string;
+    name: string;
+    username: string;
+    email: string;
+    createdAt: string;
+    lastLoginAt: string | null;
+    contact: UserContact;
+  };
+  stats: {
+    total: number;
+    active: number;
+    expired: number;
+    banned: number;
+    devices: number;
+  };
+};
+
+/**
+ * Everything the owner sees on a reseller's page: identity, contact card and
+ * how their customers are doing. Keyed by the reseller's USER id (what an end
+ * user's `createdById` holds) and scoped to the application, so it only ever
+ * resolves for someone who really resells THIS application. Throws 404
+ * otherwise — including for a reseller who has since been removed.
+ */
+export async function getResellerDetail(
+  applicationId: string,
+  resellerUserId: string,
+): Promise<ResellerDetail> {
+  await connectToDatabase();
+  if (!Types.ObjectId.isValid(resellerUserId)) throw ApiError.notFound("Reseller not found.");
+  const appObjectId = new Types.ObjectId(applicationId);
+  const userId = new Types.ObjectId(resellerUserId);
+
+  const member = await AppMemberModel.findOne({
+    applicationId: appObjectId,
+    userId,
+    status: { $in: ["active", "suspended"] },
+  }).lean();
+  if (!member) throw ApiError.notFound("Reseller not found.");
+
+  const [user, mine] = await Promise.all([
+    UserModel.findById(userId).lean(),
+    AppUserModel.find({ applicationId: appObjectId, createdById: userId })
+      .select("_id isBanned expiresAt")
+      .lean(),
+  ]);
+  if (!user) throw ApiError.notFound("Reseller not found.");
+
+  const now = Date.now();
+  const banned = mine.filter((u) => u.isBanned).length;
+  const expired = mine.filter(
+    (u) => !u.isBanned && u.expiresAt !== null && u.expiresAt.getTime() <= now,
+  ).length;
+  const devices = await DeviceModel.countDocuments({
+    applicationId: appObjectId,
+    userId: { $in: mine.map((u) => u._id) },
+  });
+
+  return {
+    member: await toPublicMember(member, appObjectId),
+    profile: {
+      id: user._id.toString(),
+      name: user.name?.trim() || user.username,
+      username: user.username,
+      email: user.email,
+      createdAt: user.createdAt.toISOString(),
+      lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
+      contact: toUserContact(user),
+    },
+    stats: { total: mine.length, active: mine.length - banned - expired, expired, banned, devices },
+  };
 }
 
 /** Pause or resume an ACTIVE reseller. Takes effect on their next request. */
@@ -431,15 +510,18 @@ function toSupportContact(
     name?: string | null;
     username: string;
     email: string;
-    contact?: Partial<Record<ContactKey | "note", string | null | undefined>> | null;
+    contact?: Record<string, unknown> | null;
+    contactLinks?: Array<{ platform?: string | null; value?: string | null }> | null;
   },
 ): SupportContact {
-  const contact = toUserContact(user.contact);
+  const contact = toUserContact(user);
+  // Always give the buyer a way to reach the seller: fall back to the sign-in
+  // email unless they published a contact email of their own.
+  const hasEmail = contact.links.some((link) => link.platform === "email");
   return {
-    ...contact,
     kind,
     name: user.name?.trim() || user.username,
-    // The sign-in email unless the seller published a dedicated contact address.
-    email: contact.email || user.email,
+    note: contact.note,
+    links: hasEmail ? contact.links : [{ platform: "email", value: user.email }, ...contact.links],
   };
 }

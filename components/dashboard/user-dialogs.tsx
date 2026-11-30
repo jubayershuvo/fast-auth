@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode } from "react";
 
 import { Modal } from "@/components/ui/modal";
 import { Alert, type AlertMessage } from "@/components/ui/alert";
+import { DeviceLimitInput } from "@/components/dashboard/device-limit-input";
 
 export const DAY_PRESETS = [1, 7, 30, 90] as const;
 
@@ -144,15 +145,8 @@ export function CreateUserModal({
             placeholder="Secret123"
           />
         </Field>
-        <Field label="Maximum devices" hint="How many devices may activate this licence at once.">
-          <input
-            className="input tnum"
-            type="number"
-            min={1}
-            max={100}
-            value={form.maxDevices}
-            onChange={(e) => form.setMaxDevices(Number.parseInt(e.target.value, 10) || 1)}
-          />
+        <Field label="Maximum devices" hint="How many devices may activate this licence at once. Choose Unlimited for no cap.">
+          <DeviceLimitInput value={form.maxDevices} onChange={(next) => form.setMaxDevices(Number.isNaN(next) ? 1 : next)} />
         </Field>
         <ExpiryPicker value={form.expiry} onChange={form.setExpiry} />
       </form>

@@ -1,4 +1,4 @@
-import { CONTACT_KEYS, type ContactKey } from "@/lib/contact-fields";
+import { PLATFORM_IDS, type ContactLink, type PlatformId } from "@/lib/contact-fields";
 import { Schema, model, models, type InferSchemaType } from "mongoose";
 
 /**
@@ -108,6 +108,24 @@ const userSchema = new Schema(
     planChangedBy: { type: String, default: null, maxlength: 254 },
 
     /**
+     * The contact entries this person publishes to the customers they sold to,
+     * in the order they chose. Any platform, any number of times (two websites,
+     * two WhatsApp numbers…).
+     */
+    contactLinks: {
+      type: [
+        new Schema(
+          {
+            platform: { type: String, enum: PLATFORM_IDS, required: true },
+            value: { type: String, required: true, trim: true, maxlength: 200 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+
+    /**
      * How this person wants to be reached by the end users they sold to.
      * Shown on the end user's account page: "Your reseller" when a reseller
      * sold the account, "Your provider" when the app's owner created it.
@@ -140,15 +158,38 @@ export type User = InferSchemaType<typeof userSchema>;
 
 export type UserAuthSource = User["authSource"];
 
-export type UserContact = Record<ContactKey | "note", string>;
+/** What an account publishes: free-text note + an ordered list of contact entries. */
+export type UserContact = { note: string; links: ContactLink[] };
 
-/** Normalise a possibly-missing contact block to a complete, string-only one. */
-export function toUserContact(
-  contact?: Partial<Record<ContactKey | "note", string | null | undefined>> | null,
-): UserContact {
-  const out = { note: contact?.note ?? "" } as UserContact;
-  for (const key of CONTACT_KEYS) out[key] = contact?.[key] ?? "";
-  return out;
+/** Documents written before `contactLinks` existed kept one fixed field per platform. */
+const LEGACY_FIELDS: PlatformId[] = [
+  "email", "phone", "whatsapp", "telegram", "messenger", "facebook", "instagram",
+  "discord", "imo", "viber", "signal", "x", "youtube", "website",
+];
+
+/**
+ * Normalise an account's contact data. New-style entries win; an account that
+ * only has the old fixed fields has them surfaced as entries, so nothing it
+ * already published disappears.
+ */
+export function toUserContact(user?: {
+  contact?: Record<string, unknown> | null;
+  contactLinks?: Array<{ platform?: string | null; value?: string | null }> | null;
+} | null): UserContact {
+  const note = typeof user?.contact?.note === "string" ? user.contact.note : "";
+
+  const links: ContactLink[] = (user?.contactLinks ?? [])
+    .filter((link): link is { platform: PlatformId; value: string } =>
+      Boolean(link?.platform && link?.value),
+    )
+    .map((link) => ({ platform: link.platform, value: link.value }));
+  if (links.length > 0) return { note, links };
+
+  const legacy = LEGACY_FIELDS.flatMap((platform) => {
+    const value = user?.contact?.[platform];
+    return typeof value === "string" && value.trim() ? [{ platform, value: value.trim() }] : [];
+  });
+  return { note, links: legacy };
 }
 
 /** Shape safe to serialise to a client (no passwordHash). */
@@ -189,7 +230,8 @@ export function toPublicUser(user: {
   authSource?: UserAuthSource | null;
   /** Absent on documents written before the field existed. */
   emailVerified?: boolean | null;
-  contact?: Partial<Record<ContactKey | "note", string | null | undefined>> | null;
+  contact?: Record<string, unknown> | null;
+  contactLinks?: Array<{ platform?: string | null; value?: string | null }> | null;
   createdAt: Date;
   lastLoginAt?: Date | null;
 }): PublicUser {
@@ -204,7 +246,7 @@ export function toPublicUser(user: {
     authSource: user.authSource ?? "self",
     emailVerified: user.emailVerified ?? false,
     hasPassword: Boolean(user.passwordHash),
-    contact: toUserContact(user.contact),
+    contact: toUserContact(user),
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
   };

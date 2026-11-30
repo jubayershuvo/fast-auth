@@ -121,7 +121,8 @@ export function AdminShell({
   );
 
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row">
+    <div className="relative flex min-h-screen flex-col lg:flex-row">
+      <div className="pointer-events-none fixed inset-0 bg-aurora" aria-hidden />
       <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-surface-950/95 px-4 py-3 backdrop-blur lg:hidden">
         {brand}
         <div className="flex items-center gap-2">
@@ -163,13 +164,13 @@ export function AdminShell({
         </div>
       ) : null}
 
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-6 border-r border-line bg-surface-950 p-4 lg:flex">
+      <aside className="sticky top-3 m-3 mr-0 hidden h-[calc(100vh-1.5rem)] w-[256px] shrink-0 flex-col gap-6 rounded-3xl border border-line bg-surface-900/70 p-4 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:flex">
         {brand}
         {nav}
         {identity}
       </aside>
 
-      <main className="min-w-0 flex-1">{children}</main>
+      <main className="relative min-w-0 flex-1">{children}</main>
     </div>
   );
 }

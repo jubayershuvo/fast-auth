@@ -9,6 +9,7 @@ import { Alert, Spinner } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
 import { ShareCredentials } from "@/components/ui/share-credentials";
+import { DeviceLimitEditor } from "@/components/dashboard/device-limit-editor";
 
 /**
  * Action bar for a single application user.
@@ -21,6 +22,7 @@ export function UserActions({
   username,
   userId,
   isBanned,
+  maxDevices,
   devicesUsed,
   activeSessions,
 }: {
@@ -30,6 +32,7 @@ export function UserActions({
   username: string;
   userId: string;
   isBanned: boolean;
+  maxDevices: number;
   devicesUsed: number;
   activeSessions: number;
 }) {
@@ -106,6 +109,14 @@ export function UserActions({
             Ban
           </a>
         )}
+
+        <DeviceLimitEditor
+          appId={appId}
+          userId={userId}
+          username={username}
+          current={maxDevices}
+          devicesUsed={devicesUsed}
+        />
 
         <button
           type="button"

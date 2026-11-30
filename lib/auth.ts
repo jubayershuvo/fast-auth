@@ -16,7 +16,12 @@ import { consumeVerificationCode, issueVerificationCode } from "@/lib/verificati
 import { maskEmail } from "@/lib/mask";
 import type { RegisterInput } from "@/lib/validation";
 import { UserModel, toPublicUser, type PublicUser } from "@/models/User";
-import { CONTACT_KEYS, type ContactKey } from "@/lib/contact-fields";
+
+/** Per-platform fields used before `contactLinks` existed (see models/User.ts). */
+const LEGACY_CONTACT_FIELDS = [
+  "email", "phone", "whatsapp", "telegram", "messenger", "facebook", "instagram",
+  "discord", "imo", "viber", "signal", "x", "youtube", "website",
+] as const;
 
 /**
  * Dashboard account authentication.
@@ -677,16 +682,17 @@ export async function getCurrentUser(): Promise<DashboardSessionUser | null> {
  */
 export async function updateProfile(
   userId: string,
-  input: { name: string; contact?: Partial<Record<ContactKey | "note", string | undefined>> },
+  input: { name: string; note?: string; links?: Array<{ platform: string; value: string }> },
 ): Promise<PublicUser> {
   await connectToDatabase();
 
   const update: Record<string, unknown> = { name: input.name };
-  if (input.contact) {
-    // Explicit allow-list: only the published contact channels can be written here.
-    for (const key of [...CONTACT_KEYS, "note"] as const) {
-      if (input.contact[key] !== undefined) update[`contact.${key}`] = input.contact[key];
-    }
+  if (input.note !== undefined) update["contact.note"] = input.note;
+  if (input.links !== undefined) {
+    // The list REPLACES the stored one. The fixed per-platform fields of older
+    // documents are cleared so a removed entry cannot resurface from them.
+    update.contactLinks = input.links;
+    for (const legacy of LEGACY_CONTACT_FIELDS) update[`contact.${legacy}`] = "";
   }
 
   const user = await UserModel.findByIdAndUpdate(

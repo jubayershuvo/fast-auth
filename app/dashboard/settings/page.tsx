@@ -21,7 +21,7 @@ export default async function SettingsPage() {
   await connectToDatabase();
   const [sessions, record, linked] = await Promise.all([
     listActiveSessions(user.id),
-    UserModel.findById(user.id).select("contact").lean(),
+    UserModel.findById(user.id).select("contact contactLinks").lean(),
     listLinkedAccounts(user.id, "customer"),
   ]);
 
@@ -40,7 +40,7 @@ export default async function SettingsPage() {
         <div className="mt-6 border-t border-line pt-6">
           <ProfileForm
             initialName={user.name}
-            initialContact={toUserContact(record?.contact)}
+            initialContact={toUserContact(record)}
           />
         </div>
       </section>

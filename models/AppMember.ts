@@ -61,6 +61,8 @@ export type PublicAppMember = {
   id: string;
   applicationId: string;
   email: string;
+  /** The reseller's own account id, once they accepted. */
+  userId: string | null;
   name: string | null;
   status: AppMemberStatus;
   /** Derived: pending and past its deadline. */

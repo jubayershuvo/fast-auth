@@ -1,3 +1,4 @@
+import { formatDeviceLimit } from "@/lib/device-limit";
 import type { Metadata } from "next";
 import { KeyRound } from "lucide-react";
 
@@ -84,7 +85,7 @@ export default async function AdminAppUsersPage({
           <td className="table-cell text-ink-muted">
             {user.expiresAt ? formatDate(user.expiresAt) : "Lifetime"}
           </td>
-          <td className="table-cell tnum text-ink-muted">{user.maxDevices}</td>
+          <td className="table-cell tnum text-ink-muted">{formatDeviceLimit(user.maxDevices)}</td>
           <td className="table-cell text-ink-muted">
             {user.lastLoginAt ? formatRelative(user.lastLoginAt) : "Never"}
           </td>

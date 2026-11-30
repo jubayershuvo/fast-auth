@@ -86,9 +86,9 @@ export function ExtendUserDialog({
   action: UserAction | null;
   alert: AlertMessage | null;
   pending: boolean;
-  days: number;
+  days: number | "lifetime";
   from: "now" | "previous";
-  onDaysChange: (value: number) => void;
+  onDaysChange: (value: number | "lifetime") => void;
   onFromChange: (value: "now" | "previous") => void;
   onClose: () => void;
   onConfirm: () => void;
@@ -123,21 +123,34 @@ export function ExtendUserDialog({
               {preset} days
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => onDaysChange("lifetime")}
+            className={`btn btn-sm ${days === "lifetime" ? "btn-primary" : "btn-secondary"}`}
+          >
+            Lifetime
+          </button>
         </div>
       </Field>
-      <Field
-        label="Count from"
-        hint="“Previous expiry” restores an expired licence for its full remaining term."
-      >
-        <select
-          className="input"
-          value={from}
-          onChange={(e) => onFromChange(e.target.value as "now" | "previous")}
+      {days === "lifetime" ? (
+        <p className="rounded-xl border border-brand-500/30 bg-brand-600/10 px-3.5 py-3 text-[13px] text-ink-muted">
+          The account will never expire. There is nothing to count from, so “now” or “previous expiry” does not apply.
+        </p>
+      ) : (
+        <Field
+          label="Count from"
+          hint="“Previous expiry” restores an expired licence for its full remaining term."
         >
-          <option value="now">From now</option>
-          <option value="previous">From previous expiry</option>
-        </select>
-      </Field>
+          <select
+            className="input"
+            value={from}
+            onChange={(e) => onFromChange(e.target.value as "now" | "previous")}
+          >
+            <option value="now">From now</option>
+            <option value="previous">From previous expiry</option>
+          </select>
+        </Field>
+      )}
     </ActionDialog>
   );
 }

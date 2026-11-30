@@ -1,3 +1,4 @@
+import { formatDeviceUsage } from "@/lib/device-limit";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Fingerprint, KeyRound, ShieldBan } from "lucide-react";
@@ -23,7 +24,7 @@ export default async function AppUserDetailPage({
 
   // Proves: the caller may work in this application AND (for a reseller) that
   // they created this user.
-  const { application } = await requireAppUserAccessPage(appId, userId);
+  const { application, isOwner } = await requireAppUserAccessPage(appId, userId);
 
   const [user, devices, sessions] = await Promise.all([
     getAppUser(appId, userId),
@@ -67,7 +68,7 @@ export default async function AppUserDetailPage({
           <Detail label="Expires">{describeExpiration(user.expiresAt)}</Detail>
           <Detail label="Devices used">
             <span className="tnum">
-              {devicesUsed} / {user.maxDevices}
+              {formatDeviceUsage(devicesUsed, user.maxDevices)}
             </span>
           </Detail>
           <Detail label="Active sessions">
@@ -78,7 +79,18 @@ export default async function AppUserDetailPage({
           </Detail>
           <Detail label="Created">{formatDate(user.createdAt)}</Detail>
           <Detail label="Created by">
-            {user.createdByRole === "reseller" ? (user.createdByName ?? "Reseller") : "Admin"}
+            {user.createdByRole === "reseller" && user.createdById && isOwner ? (
+              <Link
+                href={`/dashboard/applications/${appId}/resellers/${user.createdById}`}
+                className="text-brand-400 hover:underline"
+              >
+                {user.createdByName ?? "Reseller"} →
+              </Link>
+            ) : user.createdByRole === "reseller" ? (
+              (user.createdByName ?? "Reseller")
+            ) : (
+              "Admin"
+            )}
           </Detail>
           <Detail label="Banned at">{user.bannedAt ? formatDateTime(user.bannedAt) : "—"}</Detail>
         </div>
@@ -109,6 +121,7 @@ export default async function AppUserDetailPage({
             username={user.username}
             userId={userId}
             isBanned={user.isBanned}
+            maxDevices={user.maxDevices}
             devicesUsed={devicesUsed}
             activeSessions={activeSessions}
           />

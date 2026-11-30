@@ -1,3 +1,4 @@
+import { formatDeviceUsage } from "@/lib/device-limit";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Fingerprint } from "lucide-react";
@@ -60,7 +61,7 @@ export default async function AppUserDevicesPage({
             Devices for {user.username}
           </h1>
           <p className="mt-0.5 text-[13px] text-ink-muted">
-            {seatsUsed} of {user.maxDevices} seat{user.maxDevices === 1 ? "" : "s"} used
+            {formatDeviceUsage(seatsUsed, user.maxDevices)} {user.maxDevices === 1 ? "seat" : "seats"} used
           </p>
         </div>
         <SearchFilter

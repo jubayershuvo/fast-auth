@@ -1,3 +1,4 @@
+import { formatDeviceUsage } from "@/lib/device-limit";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CalendarClock, Gauge, ShieldCheck } from "lucide-react";
@@ -99,7 +100,7 @@ export default async function AppPortalDashboardPage({
             Devices
           </dt>
           <dd className="tnum mt-1.5 break-words text-[15px] font-medium text-ink">
-            {profile.devicesUsed} of {profile.maxDevices}
+            {formatDeviceUsage(profile.devicesUsed, profile.maxDevices)}
           </dd>
         </div>
         <div className="min-w-0 card p-4">

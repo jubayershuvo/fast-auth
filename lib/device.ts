@@ -3,6 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { ApiError, ErrorCode } from "@/lib/errors";
+import { isDeviceLimitReached } from "@/lib/device-limit";
 import { connectToDatabase } from "@/lib/mongodb";
 import { toObjectId } from "@/lib/authorization";
 import { recordAuthEvent } from "@/lib/logger";
@@ -79,7 +80,8 @@ export async function registerDevice(params: {
   const maxDevices = owner?.maxDevices ?? 1;
   const used = await DeviceModel.countDocuments({ applicationId, userId });
 
-  if (used >= maxDevices) {
+  // 0 means unlimited: never refuse a new device.
+  if (isDeviceLimitReached(used, maxDevices)) {
     throw new ApiError(
       403,
       ErrorCode.DEVICE_LIMIT_REACHED,
