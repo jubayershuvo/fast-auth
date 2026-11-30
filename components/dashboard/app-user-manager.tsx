@@ -218,7 +218,7 @@ export function AppUserManager({
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
               {createButton}
               <p className="text-[13px] text-ink-muted">
