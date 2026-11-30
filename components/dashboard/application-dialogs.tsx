@@ -185,33 +185,156 @@ export function ConfirmModal({
   );
 }
 
-/** One-time secret reveal — the only time the plaintext is ever shown. */
+type RevealedApplication = PublicApplication & { appSecret: string };
+
+/**
+ * Fields shown in the reveal modal, in display order.
+ * This is an allowlist on purpose: looping over every key would also expose
+ * internal fields (ids, hashes, timestamps) in a "copy this" UI.
+ */
+const REVEAL_FIELDS: {
+  key: "appId" | "appSecret";
+  label: string;
+  tone?: "warning";
+  hint?: string;
+}[] = [
+  { key: "appId", label: "Application ID" },
+  {
+    key: "appSecret",
+    label: "Application secret",
+    tone: "warning",
+    hint: "Send this as `appSecret` in login requests for extra security.",
+  },
+];
+
+/** Save the credentials as a .json file in the browser (nothing is sent anywhere). */
+function downloadCredentialsJson(app: RevealedApplication) {
+  const payload = {
+    name: app.name,
+    appId: app.appId,
+    appSecret: app.appSecret,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const safeName = app.name.trim().replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "application";
+  link.href = url;
+  link.download = `${safeName}-credentials.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * One-time secret reveal — the only time the plaintext is ever shown.
+ *
+ * The modal cannot be dismissed (Esc, backdrop, X, or the "I have saved it"
+ * button) until the user has EITHER copied the secret OR downloaded the JSON.
+ */
 export function SecretRevealModal({
   application,
   onClose,
-  footer,
 }: {
-  application: (PublicApplication & { appSecret: string }) | null;
+  // Accepts the flat object or the raw API response `{ application: {...} }`.
+  application:
+    | RevealedApplication
+    | { application: RevealedApplication }
+    | null;
   onClose: () => void;
-  footer: React.ReactNode;
 }) {
+  const app: RevealedApplication | null =
+    application && "application" in application
+      ? application.application
+      : (application as RevealedApplication | null);
+
+  // Keyed by appId so a new reveal starts locked again without an effect.
+  const [copiedFor, setCopiedFor] = useState<string | null>(null);
+  const [downloadedFor, setDownloadedFor] = useState<string | null>(null);
+
+  const copied = app !== null && copiedFor === app.appId;
+  const downloaded = app !== null && downloadedFor === app.appId;
+  const canClose = copied || downloaded;
+
+  function markCopied() {
+    if (app) setCopiedFor(app.appId);
+  }
+
+  function handleClose() {
+    if (canClose) onClose();
+  }
+
   return (
-    <Modal open={application !== null} onClose={onClose} title="Save your secret now" size="lg" footer={footer}>
+    <Modal
+      open={app !== null}
+      onClose={handleClose}
+      title="Save your secret now"
+      size="lg"
+      footer={
+        <div className="flex w-full flex-col items-end gap-2">
+          <button
+            type="button"
+            className="btn"
+            disabled={!canClose}
+            onClick={handleClose}
+          >
+            I have saved it
+          </button>
+          {!canClose ? (
+            <p className="text-sm opacity-70">
+              Copy the secret or download the JSON file to continue.
+            </p>
+          ) : null}
+        </div>
+      }
+    >
       <div className="space-y-4">
         <Alert variant="warning">
-          This secret is shown <strong>once</strong> and is not recoverable. Store it in
-          your server-side configuration, never in client-side code.
+          This secret is shown <strong>once</strong> and is not recoverable. Copy it or
+          download the JSON file before closing. Store it in your server-side
+          configuration, never in client-side code.
         </Alert>
-        {application ? (
-          <>
-            <CopyableField label="Application ID" value={application.appId} />
-            <CopyableField
-              label="Application secret"
-              value={application.appSecret}
-              tone="warning"
-              hint="Send this as `appSecret` in login requests for extra security."
-            />
-          </>
+
+        {app
+          ? REVEAL_FIELDS.map(({ key, label, tone, hint }) =>
+              app[key] ? (
+                // Only the secret's copy button (or a manual text copy of it)
+                // counts toward "copied".
+                <div
+                  key={key}
+                  onCopy={key === "appSecret" ? markCopied : undefined}
+                  onClickCapture={
+                    key === "appSecret"
+                      ? (event) => {
+                          if ((event.target as HTMLElement).closest("button")) markCopied();
+                        }
+                      : undefined
+                  }
+                >
+                  <CopyableField
+                    label={label}
+                    value={String(app[key])}
+                    tone={tone}
+                    hint={hint}
+                  />
+                </div>
+              ) : null,
+            )
+          : null}
+
+        {app ? (
+          <button
+            type="button"
+            onClick={() => {
+              downloadCredentialsJson(app);
+              setDownloadedFor(app.appId);
+            }}
+            className="btn"
+          >
+            {downloaded ? "Downloaded ✓ (download again)" : "Download as JSON"}
+          </button>
         ) : null}
       </div>
     </Modal>
