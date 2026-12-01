@@ -104,7 +104,7 @@ export const GROUPS: GroupMeta[] = [
     id: "portal",
     label: "End-user portal API",
     blurb:
-      "Called by the self-service portal at /portal, where one of YOUR application's end users signs in to see their expiry date, change their password and manage their devices. Not for your backend — that is the v1 API.",
+      "Called by the self-service portal at /app/<appId>/login, where one of YOUR application's end users signs in to see their expiry date, change their password and manage their devices. Not for your backend — that is the v1 API.",
     anchor: "end-user-portal-api",
   },
   {

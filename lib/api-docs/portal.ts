@@ -4,7 +4,7 @@ import type { EndpointDoc } from "./types";
  * The self-service portal API.
  *
  * A FIFTH realm, distinct from the four around it. These endpoints serve the
- * person who signs in at `/portal` to look after their own account — their
+ * person who signs in at `/app/<appId>/login` to look after their own account — their
  * expiry date, their password, their devices. They are NOT for the customer's
  * backend, which uses the v1 API with a bearer token, and they are NOT for the
  * dashboard owner, who uses the Dashboard API.
@@ -14,8 +14,8 @@ import type { EndpointDoc } from "./types";
  * path parameter anywhere in this file, so none of these endpoints can be
  * pointed at somebody else's account.
  *
- * The pages behind these endpoints are `/apps/<appId>/login` and
- * `/apps/<appId>/dashboard`. A session belongs to ONE application: it cannot open
+ * The pages behind these endpoints are `/app/<appId>/login` and
+ * `/app/<appId>/dashboard`. A session belongs to ONE application: it cannot open
  * another application's dashboard, even from the same browser.
  */
 export const PORTAL_ENDPOINTS: EndpointDoc[] = [
@@ -32,7 +32,7 @@ export const PORTAL_ENDPOINTS: EndpointDoc[] = [
       "**No `appSecret`.** That is your backend's second factor; asking a person for it here would hand the application-wide secret to every end user who signs in.",
       "Username and password use the permissive end-user rules, not the dashboard policy.",
       "Issues an httpOnly `fa_app_session` cookie. It does **not** register a device, so visiting the portal never consumes one of your licence seats.",
-      "The page that calls this is `/apps/<appId>/login`, and it lands on `/apps/<appId>/dashboard`. `appId` is in the URL there, so the sign-in form asks for a username and password alone.",
+      "The page that calls this is `/app/<appId>/login`, and it lands on `/app/<appId>/dashboard`. `appId` is in the URL there, so the sign-in form asks for a username and password alone.",
       "Refused with the same codes as `POST /api/v1/auth/login` — `ACCOUNT_BANNED`, `ACCOUNT_EXPIRED`, `APP_SUSPENDED` — so a browser is locked out exactly when the game client would be.",
     ],
     params: [

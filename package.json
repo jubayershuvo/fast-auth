@@ -10,7 +10,8 @@
     "audit:docs": "node scripts/audit-docs.mjs",
     "verify": "node scripts/verify.mjs",
     "create-admin": "node scripts/create-admin.mjs",
-    "create-api-key": "node scripts/create-api-key.mjs"
+    "create-api-key": "node scripts/create-api-key.mjs",
+    "docs:generate": "node scripts/generate-api-docs.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
