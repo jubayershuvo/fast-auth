@@ -311,11 +311,7 @@ export function ApplicationManager({
       <SecretRevealModal
         application={newSecret}
         onClose={() => setNewSecret(null)}
-        footer={
-          <button type="button" onClick={() => setNewSecret(null)} className="btn btn-sm btn-primary">
-            I have saved it
-          </button>
-        }
+
       />
     </>
   );
