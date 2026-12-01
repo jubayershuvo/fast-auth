@@ -25,8 +25,8 @@
 | You are building… | Use | Authenticates with |
 | --- | --- | --- |
 | Called from your game, desktop app or script. Authenticates an END USER with a bearer token. | **Public API** | End user: `X-App-Id` header, then `Authorization: Bearer <sessionToken>` |
-| For your BACKEND. A machine credential in the X-Api-Key header — no cookie, no browser. A platform key manages every application; an app key manages one application's users and devices. | **API keys** | `X-Api-Key: fak_...` |
-| Called by the FastAuth dashboard. Manages your applications and their users from a browser session. | **Dashboard API** | Dashboard session cookie (`fa_session`) |
+| Operator-issued keys for provisioning ACROSS customers. A platform key manages every application; an app key manages one application's users and devices. To manage your OWN account from your website, use a user API key with the Account API instead. | **API keys** | `X-Api-Key: fak_...` |
+| Manage your APPLICATIONS and their END USERS from your own website or server with a user API key (X-Api-Key) — or from a browser session, as the dashboard does. Covers the applications you own and the ones you resell: users, devices, sessions, logs and resellers. A key can do exactly what the account can there: owners control everything in their applications; resellers see and manage only the end users they created. Accounts are never registered, edited or secured through the API — sign-up, profile, password, sign-in methods, invitations and API-key management are website-only. | **Account API** | Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...` |
 | Called by the self-service portal at /app/<appId>/login, where one of YOUR application's end users signs in to see their expiry date, change their password and manage their devices. Not for your backend — that is the v1 API. | **End-user portal API** | End-user portal cookie (`fa_app_session`) |
 | Platform-operator only. Manage subscription plans and social sign-in providers. Not for customer use. | **Operator API** | Operator session cookie (`fa_admin_session`) |
 
@@ -34,7 +34,7 @@
 
 - [Public API](#public-api)
 - [API keys](#api-keys)
-- [Dashboard API](#dashboard-api)
+- [Account API](#account-api)
 - [End-user portal API](#end-user-portal-api)
 - [Operator API](#operator-api)
 - [Error codes](#error-codes)
@@ -455,12 +455,11 @@ curl -X POST https://your-domain.example/api/v1/auth/sessions/revoke-others \
 
 ## API keys
 
-For your BACKEND. A machine credential in the X-Api-Key header — no cookie, no browser. A platform key manages every application; an app key manages one application's users and devices.
+Operator-issued keys for provisioning ACROSS customers. A platform key manages every application; an app key manages one application's users and devices. To manage your OWN account from your website, use a user API key with the Account API instead.
 
 | Method | Path | Summary |
 | --- | --- | --- |
 | `GET` | `/api/keys/me` | Describe the presented key |
-| `POST` | `/api/keys/customers` | Create a customer account |
 | `GET` | `/api/keys/applications` | List every application |
 | `POST` | `/api/keys/applications` | Create an application |
 | `GET` | `/api/keys/applications/{appId}` | Read an application |
@@ -528,62 +527,6 @@ curl https://your-domain.example/api/keys/me -H "X-Api-Key: $FASTAUTH_API_KEY"
 
 - The cheapest possible health check for an integration: a 200 means the key is valid, live and unexpired.
 - Returns no secret material — just the id, the label and the scope, which is enough to debug a wiring problem.
-
-### Create a customer account
-
-`POST /api/keys/customers`
-
-Platform key only. Creates an account that has NO password.
-
-**Auth:** `X-Api-Key: fak_...`
-
-| Name | In | Type | Required | Description |
-| --- | --- | --- | --- | --- |
-| `X-Api-Key` | header | string | yes | A platform-scoped key. |
-| `name` | body | string | yes | Display name, 1–80 characters. |
-| `email` | body | string | yes | Unique, lowercased. This is where the password-setup code will be sent. |
-| `username` | body | string | yes | 3–32 chars, unique platform-wide. |
-
-**Request**
-
-```bash
-curl -X POST https://your-domain.example/api/keys/customers \
-  -H "Content-Type: application/json" \
-  -H "X-Api-Key: $FASTAUTH_API_KEY" \
-  -d '{"name":"Ada Lovelace","email":"ada@company.com","username":"acme"}'
-```
-
-**Response**
-
-```json
-{
-  "success": true,
-  "data": {
-    "user": { "id": "6abc…", "email": "ada@company.com", "username": "acme",
-              "authSource": "platform", "emailVerified": true, "hasPassword": false },
-    "passwordSet": false,
-    "nextStep": "The account holder signs in with a social provider, or claims a password via POST /api/auth/set-password/request."
-  }
-}
-```
-
-**Errors**
-
-| Status | Code | When |
-| --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Missing or malformed field. |
-| 401 | `INVALID_API_KEY` | Missing, unknown, expired or revoked key. |
-| 403 | `API_KEY_SCOPE_DENIED` | The key is scoped to a single application. |
-| 409 | `EMAIL_TAKEN` | That email already has an account. |
-| 409 | `USERNAME_TAKEN` | That username is already taken. |
-
-**Notes**
-
-- **Platform keys only.**
-- Writes into the SAME `users` collection as self-registration — there is no separate "platform account" type. The only differences are `authSource: "platform"` and **no password at all**.
-- Because there is no password, that person signing in with one gets `409 NO_PASSWORD_SET` and is directed to `POST /api/auth/set-password/request`, which emails them a 6-digit code. From then on the account behaves exactly like any other.
-- The account is created already **verified**: you supplied the address, so there is nothing for the customer to prove.
-- `hasPassword` in the response is the field to check. It is derived from the stored hash, so it cannot drift.
 
 ### List every application
 
@@ -1268,15 +1211,12 @@ Both key scopes. Restores access.
 
 - `revokeSessions` defaults to **false** here, unlike ban: a routine unban should not sign the user out everywhere. Send `true` to also drop sessions issued while the ban was in force.
 
-## Dashboard API
+## Account API
 
-Called by the FastAuth dashboard. Manages your applications and their users from a browser session.
+Manage your APPLICATIONS and their END USERS from your own website or server with a user API key (X-Api-Key) — or from a browser session, as the dashboard does. Covers the applications you own and the ones you resell: users, devices, sessions, logs and resellers. A key can do exactly what the account can there: owners control everything in their applications; resellers see and manage only the end users they created. Accounts are never registered, edited or secured through the API — sign-up, profile, password, sign-in methods, invitations and API-key management are website-only.
 
 | Method | Path | Summary |
 | --- | --- | --- |
-| `POST` | `/api/auth/register` | Create a dashboard account |
-| `POST` | `/api/auth/verify-email` | Verify an email address |
-| `POST` | `/api/auth/resend-verification` | Resend the verification code |
 | `POST` | `/api/auth/set-password/request` | Request a password-setup code |
 | `POST` | `/api/auth/forgot-password` | Request a password-reset code |
 | `POST` | `/api/auth/forgot-password/verify` | Check the reset code before setting a password |
@@ -1311,145 +1251,16 @@ Called by the FastAuth dashboard. Manages your applications and their users from
 | `PATCH` | `/api/dashboard/applications/{appId}/status` | Start or stop an application |
 | `PATCH` | `/api/dashboard/applications/{appId}/devices/{deviceId}` | Edit a device |
 | `POST` | `/api/dashboard/applications/{appId}/users/{userId}/reset-password` | Reset a user's password |
-
-### Create a dashboard account
-
-`POST /api/auth/register`
-
-Register a customer account and email them a 6-digit verification code.
-
-**Auth:** None (public)
-
-| Name | In | Type | Required | Description |
-| --- | --- | --- | --- | --- |
-| `name` | body | string | yes | Display name, 1–80 chars. Spaces, punctuation and non-Latin scripts are allowed. |
-| `email` | body | string | yes | Unique, lowercased. The verification code is sent here. |
-| `username` | body | string | yes | 3–32 chars, unique platform-wide. |
-| `password` | body | string | yes | 8+ chars with upper case, lower case and a number. |
-
-**Request**
-
-```bash
-curl -X POST https://your-domain.example/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Ada Lovelace","email":"you@company.com","username":"acme","password":"Owner123"}'
-```
-
-**Response**
-
-```json
-{
-  "success": true,
-  "data": {
-    "user": { "id": "6abc…", "email": "you@company.com", "username": "acme",
-              "authSource": "self", "emailVerified": false, "hasPassword": true },
-    "verificationRequired": true
-  }
-}
-```
-
-**Errors**
-
-| Status | Code | When |
-| --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Weak password or malformed field. |
-| 409 | `EMAIL_TAKEN` | Email already registered. |
-| 409 | `USERNAME_TAKEN` | Username already taken. |
-| 429 | `RATE_LIMITED` | Too many signup attempts from this IP. |
-| 503 | `EMAIL_DELIVERY_FAILED` | The code could not be sent. Retry. |
-
-**Notes**
-
-- **No session is issued.** The account is created UNVERIFIED and cannot be used until the code is entered via `POST /api/auth/verify-email`. This is what stops somebody registering with an address they do not own and then receiving password-reset mail for a victim account.
-- The password IS hashed and stored at this point, so the account is never locked out if the email fails to send — the user can simply request another code.
-- The code is returned by neither this call nor any other. The only copy goes to the inbox.
-- The dashboard UI handles both steps for you; this is the raw API for scripted signup.
-
-### Verify an email address
-
-`POST /api/auth/verify-email`
-
-Confirm the emailed 6-digit code, then sign in.
-
-**Auth:** None (public)
-
-| Name | In | Type | Required | Description |
-| --- | --- | --- | --- | --- |
-| `email` | body | string | yes | The address the code was sent to. |
-| `code` | body | string | yes | The 6-digit code from the email. |
-
-**Request**
-
-```bash
-curl -X POST https://your-domain.example/api/auth/verify-email \
-  -H "Content-Type: application/json" -c cookies.txt \
-  -d '{"email":"you@company.com","code":"481902"}'
-```
-
-**Response**
-
-```json
-{
-  "success": true,
-  "data": { "user": { "id": "6abc…", "email": "you@company.com",
-                       "emailVerified": true, "hasPassword": true } }
-}
-```
-
-**Errors**
-
-| Status | Code | When |
-| --- | --- | --- |
-| 400 | `INVALID_VERIFICATION_CODE` | Wrong code, or none was ever issued. |
-| 400 | `VERIFICATION_CODE_EXPIRED` | The code was correct but has timed out. |
-| 429 | `TOO_MANY_CODE_ATTEMPTS` | Too many wrong codes; the code was destroyed. |
-
-**Notes**
-
-- Verifying and signing in are ONE call on purpose. Splitting them would let an attacker who intercepted the code verify the account and then sit waiting for the real owner to type a password.
-- The code is single-use and expires in `EMAIL_CODE_TTL_MINUTES` (15 by default). Requesting a new one invalidates the previous.
-- Already-verified accounts succeed idempotently, so re-entering a code after a resend is not an error.
-
-### Resend the verification code
-
-`POST /api/auth/resend-verification`
-
-Email a fresh 6-digit code to an unverified account.
-
-**Auth:** None (public)
-
-| Name | In | Type | Required | Description |
-| --- | --- | --- | --- | --- |
-| `email` | body | string | yes | The address awaiting verification. |
-
-**Request**
-
-```bash
-curl -X POST https://your-domain.example/api/auth/resend-verification \
-  -H "Content-Type: application/json" \
-  -d '{"email":"you@company.com"}'
-```
-
-**Response**
-
-```json
-{ "success": true, "data": {
-  "sent": true,
-  "message": "If that address is awaiting verification, a new code is on its way."
-} }
-```
-
-**Errors**
-
-| Status | Code | When |
-| --- | --- | --- |
-| 429 | `RATE_LIMITED` | Too many codes requested for this address. |
-| 503 | `EMAIL_DELIVERY_FAILED` | The code could not be sent. |
-
-**Notes**
-
-- The response is IDENTICAL for an unknown address and an already-verified one, so this cannot be used to discover who is registered.
-- Rate limited per address, not per IP, so a shared office IP cannot lock out one person.
+| `GET` | `/api/dashboard/account` | Get your account |
+| `GET` | `/api/dashboard/api-keys` | List your API keys |
+| `POST` | `/api/dashboard/api-keys` | Create an API key |
+| `DELETE` | `/api/dashboard/api-keys/{keyId}` | Revoke an API key |
+| `GET` | `/api/dashboard/applications/{appId}/resellers` | List resellers |
+| `POST` | `/api/dashboard/applications/{appId}/resellers` | Invite a reseller |
+| `PATCH` | `/api/dashboard/applications/{appId}/resellers/{memberId}` | Suspend or reinstate a reseller |
+| `DELETE` | `/api/dashboard/applications/{appId}/resellers/{memberId}` | Remove a reseller / withdraw an invitation |
+| `GET` | `/api/dashboard/invitations` | List invitations to you |
+| `POST` | `/api/dashboard/invitations/{memberId}` | Accept or decline an invitation |
 
 ### Request a password-setup code
 
@@ -1489,7 +1300,7 @@ curl -X POST https://your-domain.example/api/auth/set-password/request \
 
 **Notes**
 
-- This is the path for an account created by an operator (`POST /api/keys/customers`) or through social sign-in. Both exist in the same `users` collection with `passwordHash: null`.
+- This is the path for an account created through social sign-in, which has no password until one is claimed.
 - Only accounts with NO password qualify. A request for an account that already has one is a password-RESET attempt, and treating it as a setup would let anyone who knows an address overwrite a working credential by "claiming" it. Such a request is silently ignored.
 - The response is identical for an unknown address, an address that already has a password, and a real one.
 
@@ -1821,14 +1632,14 @@ curl -X POST https://your-domain.example/api/auth/logout -b cookies.txt
 
 `GET /api/dashboard/applications`
 
-Every application owned by the signed-in account.
+The applications you own, plus the ones other owners invited you to resell (`shared`).
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 **Request**
 
 ```bash
-curl https://your-domain.example/api/dashboard/applications -b cookies.txt
+curl https://your-domain.example/api/dashboard/applications -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -1853,7 +1664,7 @@ curl https://your-domain.example/api/dashboard/applications -b cookies.txt
 
 Create an application and receive its `appId` and `appSecret` once.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -1864,7 +1675,7 @@ Create an application and receive its `appId` and `appSecret` once.
 
 ```bash
 curl -X POST https://your-domain.example/api/dashboard/applications \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{"name":"MyGame","description":"Our shooter"}'
 ```
 
@@ -1894,9 +1705,9 @@ curl -X POST https://your-domain.example/api/dashboard/applications \
 
 `GET /api/dashboard/applications/{appId}`
 
-Fetch one application you own.
+Fetch one application you own or resell.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -1905,7 +1716,7 @@ Fetch one application you own.
 **Request**
 
 ```bash
-curl https://your-domain.example/api/dashboard/applications/6abc… -b cookies.txt
+curl https://your-domain.example/api/dashboard/applications/6abc… -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -1927,7 +1738,7 @@ curl https://your-domain.example/api/dashboard/applications/6abc… -b cookies.t
 
 Update the name and/or description.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -1939,7 +1750,7 @@ Update the name and/or description.
 
 ```bash
 curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc… \
-  -H "Content-Type: application/json" -b cookies.txt -d '{"name":"MyGame v2"}'
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" -d '{"name":"MyGame v2"}'
 ```
 
 **Response**
@@ -1964,7 +1775,7 @@ curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc… \
 
 Issue a new application secret and return it once.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -1973,7 +1784,7 @@ Issue a new application secret and return it once.
 **Request**
 
 ```bash
-curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/rotate-secret -b cookies.txt
+curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/rotate-secret -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -1998,7 +1809,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/rota
 
 Permanently delete the application, its users, devices, sessions and logs.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2007,7 +1818,7 @@ Permanently delete the application, its users, devices, sessions and logs.
 **Request**
 
 ```bash
-curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc… -b cookies.txt
+curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc… -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2032,7 +1843,7 @@ curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc… -b
 
 Paginated end users belonging to one application.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2045,7 +1856,7 @@ Paginated end users belonging to one application.
 **Request**
 
 ```bash
-curl "https://your-domain.example/api/dashboard/applications/6abc…/users?status=banned" -b cookies.txt
+curl "https://your-domain.example/api/dashboard/applications/6abc…/users?status=banned" -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2078,7 +1889,7 @@ curl "https://your-domain.example/api/dashboard/applications/6abc…/users?statu
 
 Issue credentials to an end user.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2094,7 +1905,7 @@ Issue credentials to an end user.
 
 ```bash
 curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{"name":"Peter Player","username":"player123","password":"Secret123","maxDevices":2,
        "expiresAt":"2026-10-30T00:00:00.000Z"}'
 ```
@@ -2119,7 +1930,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 
 Fetch one end user you own.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2129,7 +1940,7 @@ Fetch one end user you own.
 **Request**
 
 ```bash
-curl https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -b cookies.txt
+curl https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2150,7 +1961,7 @@ curl https://your-domain.example/api/dashboard/applications/6abc…/users/6abd�
 
 Change the display name, notes, device limit, expiry, or reset the password.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2166,7 +1977,7 @@ Change the display name, notes, device limit, expiry, or reset the password.
 
 ```bash
 curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{"name":"Peter Player","maxDevices":3,"notes":"VIP"}'
 ```
 
@@ -2193,7 +2004,7 @@ curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/use
 
 Remove the user, their devices and sessions. Audit logs are retained.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2203,7 +2014,7 @@ Remove the user, their devices and sessions. Audit logs are retained.
 **Request**
 
 ```bash
-curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -b cookies.txt
+curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2224,7 +2035,7 @@ curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/us
 
 Block sign-in and optionally revoke every live session.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2237,7 +2048,7 @@ Block sign-in and optionally revoke every live session.
 
 ```bash
 curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/ban \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{"reason":"Chargeback fraud","revokeSessions":true}'
 ```
 
@@ -2263,7 +2074,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 
 Lift a ban. The body is optional.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2275,7 +2086,7 @@ Lift a ban. The body is optional.
 
 ```bash
 curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/unban \
-  -H "Content-Type: application/json" -b cookies.txt -d '{}'
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" -d '{}'
 ```
 
 **Response**
@@ -2296,7 +2107,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 
 Add days to a licence, from now or from the previous expiry.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2309,7 +2120,7 @@ Add days to a licence, from now or from the previous expiry.
 
 ```bash
 curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/extend \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{"days":30,"from":"previous"}'
 ```
 
@@ -2335,7 +2146,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 
 Free every device seat and revoke the sessions bound to them.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2345,7 +2156,7 @@ Free every device seat and revoke the sessions bound to them.
 **Request**
 
 ```bash
-curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/reset-devices -b cookies.txt
+curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/reset-devices -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2366,7 +2177,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 
 Sign the user out everywhere without touching their devices.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2376,7 +2187,7 @@ Sign the user out everywhere without touching their devices.
 **Request**
 
 ```bash
-curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/revoke-sessions -b cookies.txt
+curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/revoke-sessions -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2397,7 +2208,7 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 
 Devices registered by this application's end users, with the owning user on each row.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2410,7 +2221,7 @@ Devices registered by this application's end users, with the owning user on each
 **Request**
 
 ```bash
-curl https://your-domain.example/api/dashboard/applications/6abc…/devices -b cookies.txt
+curl https://your-domain.example/api/dashboard/applications/6abc…/devices -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2445,7 +2256,7 @@ curl https://your-domain.example/api/dashboard/applications/6abc…/devices -b c
 
 Free one device seat and stop that device authenticating.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2455,7 +2266,7 @@ Free one device seat and stop that device authenticating.
 **Request**
 
 ```bash
-curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/devices/6abf… -b cookies.txt
+curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/devices/6abf… -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2483,7 +2294,7 @@ curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/de
 
 Every session issued to this application's end users.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2493,7 +2304,7 @@ Every session issued to this application's end users.
 **Request**
 
 ```bash
-curl https://your-domain.example/api/dashboard/applications/6abc…/sessions -b cookies.txt
+curl https://your-domain.example/api/dashboard/applications/6abc…/sessions -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2522,7 +2333,7 @@ curl https://your-domain.example/api/dashboard/applications/6abc…/sessions -b 
 
 Authentication events, newest first.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2534,7 +2345,7 @@ Authentication events, newest first.
 **Request**
 
 ```bash
-curl "https://your-domain.example/api/dashboard/applications/6abc…/logs?action=LOGIN_FAILED" -b cookies.txt
+curl "https://your-domain.example/api/dashboard/applications/6abc…/logs?action=LOGIN_FAILED" -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2567,7 +2378,7 @@ curl "https://your-domain.example/api/dashboard/applications/6abc…/logs?action
 
 User, device and session counters for one application.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2576,7 +2387,7 @@ User, device and session counters for one application.
 **Request**
 
 ```bash
-curl https://your-domain.example/api/dashboard/applications/6abc…/stats -b cookies.txt
+curl https://your-domain.example/api/dashboard/applications/6abc…/stats -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
 **Response**
@@ -2641,7 +2452,7 @@ curl -X PATCH https://your-domain.example/api/auth/profile \
 
 Switch the whole application between accepting and refusing authentication.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2652,7 +2463,7 @@ Switch the whole application between accepting and refusing authentication.
 
 ```bash
 curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/status \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{ "status": "suspended" }'
 ```
 
@@ -2682,7 +2493,7 @@ curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/sta
 
 Change a registered device's display name and/or its device id.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2695,7 +2506,7 @@ Change a registered device's display name and/or its device id.
 
 ```bash
 curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/devices/6def… \
-  -H "Content-Type: application/json" -b cookies.txt \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
   -d '{ "deviceName": "Work laptop", "deviceId": "device-8f2a91c4" }'
 ```
 
@@ -2725,7 +2536,7 @@ curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/dev
 
 Generate a new password server-side and return it once.
 
-**Auth:** Dashboard session cookie (`fa_session`)
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
 
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -2736,7 +2547,7 @@ Generate a new password server-side and return it once.
 
 ```bash
 curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6def…/reset-password \
-  -H "Content-Type: application/json" -b cookies.txt -d '{}'
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" -d '{}'
 ```
 
 **Response**
@@ -2763,6 +2574,376 @@ curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/user
 - The plaintext is generated on the server and returned **exactly once** — it is hashed immediately and is not recoverable afterwards. Store it in your support system and hand it to the user directly.
 - All of that user's live sessions are revoked in the same call, so a stolen session does not outlive the reset.
 - Prefer having the end user change it themselves via `POST /api/v1/auth/password` where possible.
+
+### Get your account
+
+`GET /api/dashboard/account`
+
+Read-only: who the key acts as, its plan usage, and how many applications you own and resell. The best first call to check a key works.
+
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
+
+**Request**
+
+```bash
+curl https://your-domain.example/api/dashboard/account \
+  -H "X-Api-Key: $FASTAUTH_USER_KEY"
+```
+
+**Response**
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": { "id": "6abc…", "email": "ada@example.com", "username": "ada", "name": "Ada Lovelace" },
+    "plan": { "plan": { "id": "starter", "name": "Starter", "appLimit": 10 },
+              "used": 3, "limit": 10, "remaining": 7, "overLimit": false, "canCreate": true },
+    "applications": { "owned": 3, "shared": 1 }
+  }
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | `INVALID_API_KEY` | Missing, unknown, expired or revoked key (and no session cookie). |
+
+### List your API keys
+
+`GET /api/dashboard/api-keys`
+
+Your user API keys with prefix, last four characters, expiry and last use. Plaintext is never returned.
+
+**Auth:** Dashboard session cookie (`fa_session`)
+
+**Request**
+
+```bash
+curl https://your-domain.example/api/dashboard/api-keys -b cookies.txt
+```
+
+**Response**
+
+```json
+{
+  "success": true,
+  "data": {
+    "limit": 10,
+    "keys": [{
+      "id": "6aaa…", "name": "my-website", "scope": "user",
+      "keyPrefix": "fak_AbCdEf", "keyFingerprint": "x9Qz",
+      "expiresAt": null, "revokedAt": null, "lastUsedAt": "…", "createdAt": "…"
+    }]
+  }
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 403 | `SESSION_REQUIRED` | Called with an API key instead of a browser session. |
+
+**Notes**
+
+- **Browser session only.** Called with an API key this returns `403 SESSION_REQUIRED`, so a leaked key can never list, create or revoke keys.
+- Create keys in the dashboard under **Settings → API keys**, or with `POST` below from a signed-in session.
+
+### Create an API key
+
+`POST /api/dashboard/api-keys`
+
+Mint a user API key. The plaintext `key` is returned exactly once.
+
+**Auth:** Dashboard session cookie (`fa_session`)
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `name` | body | string | yes | Label, 1–64 characters, e.g. the site that uses it. |
+| `expiresInDays` | body | integer | null | no | 1–3650 days until it stops working. `null` or omitted = never expires. |
+
+**Request**
+
+```bash
+curl -X POST https://your-domain.example/api/dashboard/api-keys \
+  -H "Content-Type: application/json" -b cookies.txt \
+  -d '{ "name": "my-website", "expiresInDays": 90 }'
+```
+
+**Response**
+
+```json
+{
+  "success": true,
+  "data": {
+    "key": "fak_…shown-once…",
+    "apiKey": { "id": "6aaa…", "name": "my-website", "scope": "user", "keyPrefix": "fak_AbCdEf", "keyFingerprint": "x9Qz", "expiresAt": "…" }
+  }
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 403 | `API_KEY_LIMIT_REACHED` | Already 10 active keys. |
+| 403 | `SESSION_REQUIRED` | Called with an API key instead of a browser session. |
+| 400 | `VALIDATION_ERROR` | Missing name or invalid expiry. |
+
+**Notes**
+
+- **Browser session only** — see *List your API keys*.
+- At most 10 active keys per account (`403 API_KEY_LIMIT_REACHED`). Revoked and expired keys do not count.
+- Store the key in your server's secrets. Never ship it in browser or app code.
+
+### Revoke an API key
+
+`DELETE /api/dashboard/api-keys/{keyId}`
+
+Kill one of your keys immediately. Idempotent.
+
+**Auth:** Dashboard session cookie (`fa_session`)
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `keyId` | path | string | yes | The key's `id` from the list (not the key itself). |
+
+**Request**
+
+```bash
+curl -X DELETE https://your-domain.example/api/dashboard/api-keys/6aaa… -b cookies.txt
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "key": { "id": "6aaa…", "revokedAt": "…" } } }
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `NOT_FOUND` | Not your key, or it does not exist. |
+| 403 | `SESSION_REQUIRED` | Called with an API key instead of a browser session. |
+
+**Notes**
+
+- **Browser session only.** Another account's key id returns `404`, the same as an unknown id.
+
+### List resellers
+
+`GET /api/dashboard/applications/{appId}/resellers`
+
+Resellers and pending invitations of an application you own.
+
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `appId` | path | string | yes | Application ObjectId. |
+
+**Request**
+
+```bash
+curl https://your-domain.example/api/dashboard/applications/6abc…/resellers \
+  -H "X-Api-Key: $FASTAUTH_USER_KEY"
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "resellers": [{
+  "id": "6mem…", "applicationId": "6abc…", "email": "sam@example.com", "userId": "6usr…",
+  "name": "Sam", "status": "active", "isExpired": false, "usersCreated": 12,
+  "expiresAt": "…", "createdAt": "…", "acceptedAt": "…" }] } }
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `NOT_FOUND` | Not your application, or it does not exist. |
+
+**Notes**
+
+- Owner only. A reseller, or anyone else, receives `404`.
+
+### Invite a reseller
+
+`POST /api/dashboard/applications/{appId}/resellers`
+
+Invite someone by email to resell your application.
+
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `appId` | path | string | yes | Application ObjectId. |
+| `email` | body | string | yes | The invitee's email address. |
+
+**Request**
+
+```bash
+curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/resellers \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
+  -d '{ "email": "sam@example.com" }'
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "link": "https://your-domain.example/invite/…", "emailSent": true } }
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | Invalid email. |
+
+**Notes**
+
+- Owner only. The invitee signs in with the same, verified email and accepts.
+- The response carries the invitation `link` and whether an email was actually sent (`emailSent` is false when SMTP is not configured).
+
+### Suspend or reinstate a reseller
+
+`PATCH /api/dashboard/applications/{appId}/resellers/{memberId}`
+
+Temporarily block a reseller without removing them.
+
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `appId` | path | string | yes | Application ObjectId. |
+| `memberId` | path | string | yes | The reseller's membership `id`. |
+| `suspended` | body | boolean | yes | `true` to suspend, `false` to reinstate. |
+
+**Request**
+
+```bash
+curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/resellers/6mem… \
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \
+  -d '{ "suspended": true }'
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "updated": true } }
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `NOT_FOUND` | Unknown application or membership. |
+
+**Notes**
+
+- Owner only.
+
+### Remove a reseller / withdraw an invitation
+
+`DELETE /api/dashboard/applications/{appId}/resellers/{memberId}`
+
+Ends the reseller's access. Their customers are kept and become yours.
+
+**Auth:** Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `appId` | path | string | yes | Application ObjectId. |
+| `memberId` | path | string | yes | Membership `id`. |
+
+**Request**
+
+```bash
+curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/resellers/6mem… \
+  -H "X-Api-Key: $FASTAUTH_USER_KEY"
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "removed": true } }
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `NOT_FOUND` | Unknown application or membership. |
+
+**Notes**
+
+- Owner only.
+
+### List invitations to you
+
+`GET /api/dashboard/invitations`
+
+Reseller invitations waiting for your account (matched on your verified email).
+
+**Auth:** Dashboard session cookie (`fa_session`)
+
+**Request**
+
+```bash
+curl https://your-domain.example/api/dashboard/invitations -b cookies.txt
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "invitations": [{
+  "id": "6mem…", "applicationName": "MyGame", "ownerName": "Ada Lovelace", "expiresAt": "…" }] } }
+```
+
+**Notes**
+
+- **Browser session only** — accepting reseller access is an account action, so an API key gets `403 SESSION_REQUIRED`.
+
+### Accept or decline an invitation
+
+`POST /api/dashboard/invitations/{memberId}`
+
+On accept, the application appears in your `shared` applications with reseller access.
+
+**Auth:** Dashboard session cookie (`fa_session`)
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `memberId` | path | string | yes | Invitation `id` from the list. |
+| `accept` | body | boolean | yes | `true` to accept, `false` to decline. |
+
+**Request**
+
+```bash
+curl -X POST https://your-domain.example/api/dashboard/invitations/6mem… \
+  -H "Content-Type: application/json" -b cookies.txt \
+  -d '{ "accept": true }'
+```
+
+**Response**
+
+```json
+{ "success": true, "data": { "accepted": true, "applicationId": "6abc…" } }
+```
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `NOT_FOUND` | Unknown, expired or already-answered invitation. |
+
+**Notes**
+
+- **Browser session only** — an API key gets `403 SESSION_REQUIRED`.
 
 ## End-user portal API
 
@@ -3393,6 +3574,9 @@ curl -X PATCH https://your-domain.example/api/admin/oauth/providers \
 | `METHOD_NOT_ALLOWED` | 405 | That HTTP method is not supported on this path. |
 | `PAYLOAD_TOO_LARGE` | 413 | The request body exceeded the size limit. |
 | `UNAUTHORIZED` | 401 | No session, or the session is missing/expired. |
+| `API_KEY_LIMIT_REACHED` | 403 | The account already holds the maximum number of active user API keys (10). |
+| `BROWSER_ONLY` | 403 | Accounts can only be registered on the website, never through the API. |
+| `SESSION_REQUIRED` | 403 | The action is only allowed from a signed-in browser session, never with an API key. |
 | `INVALID_CREDENTIALS` | 401 | Email/username or password is wrong. |
 | `SESSION_EXPIRED` | 401 | The session token has passed its expiry. |
 | `SESSION_REVOKED` | 401 | The session was revoked by the owner or by logout. |
@@ -3406,7 +3590,7 @@ curl -X PATCH https://your-domain.example/api/admin/oauth/providers \
 | `EMAIL_DELIVERY_FAILED` | 503 | The code could not be sent. Retry shortly. |
 | `AUTH_METHOD_DISABLED` | 403 | The email+password sign-in method is switched off on this deployment. |
 | `INVALID_API_KEY` | 401 | The `X-Api-Key` is missing, unknown, expired or revoked. |
-| `API_KEY_SCOPE_DENIED` | 403 | The key is valid but not scoped to this application. |
+| `API_KEY_SCOPE_DENIED` | 403 | A valid key used where its scope does not reach (a key on another application, or a user key on /api/keys). |
 | `DEVICE_STILL_ACTIVE` | 409 | A portal device cannot be removed yet — it was active too recently. Wait for the idle window to pass; this is a timing answer, not a permission one. |
 | `FORBIDDEN` | 403 | Authenticated, but not allowed to do this. |
 | `ACCOUNT_BANNED` | 403 | The application user is banned. |

@@ -2,6 +2,7 @@ import type { EndpointDoc, GroupId } from "./types";
 import { V1_ENDPOINTS } from "./v1";
 import { KEY_ENDPOINTS } from "./keys";
 import { DASHBOARD_ENDPOINTS } from "./dashboard";
+import { ACCOUNT_ENDPOINTS } from "./account";
 import { ADMIN_ENDPOINTS } from "./admin";
 import { PORTAL_ENDPOINTS } from "./portal";
 
@@ -18,6 +19,7 @@ export const ALL_ENDPOINTS: EndpointDoc[] = [
   ...V1_ENDPOINTS,
   ...KEY_ENDPOINTS,
   ...DASHBOARD_ENDPOINTS,
+  ...ACCOUNT_ENDPOINTS,
   ...PORTAL_ENDPOINTS,
   ...ADMIN_ENDPOINTS,
 ];

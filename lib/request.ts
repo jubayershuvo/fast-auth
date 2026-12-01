@@ -19,7 +19,7 @@ function firstHeaderValue(value: string | null): string | null {
  * Resolve the client IP. Prefers platform-provided headers, falling back to
  * platform sockets headers.
  */
-export function getClientIp(request: Request): string | null {
+export function getClientIp(request: { headers: Headers }): string | null {
   const headers = request.headers;
   return (
     firstHeaderValue(headers.get("cf-connecting-ip")) ??
@@ -29,7 +29,7 @@ export function getClientIp(request: Request): string | null {
   );
 }
 
-export function getUserAgent(request: Request): string | null {
+export function getUserAgent(request: { headers: Headers }): string | null {
   const ua = request.headers.get("user-agent");
   return ua ? ua.slice(0, 300) : null;
 }
@@ -39,7 +39,7 @@ export type RequestContext = {
   userAgent: string | null;
 };
 
-export function getRequestContext(request: Request): RequestContext {
+export function getRequestContext(request: { headers: Headers }): RequestContext {
   return { ip: getClientIp(request), userAgent: getUserAgent(request) };
 }
 

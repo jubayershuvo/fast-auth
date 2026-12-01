@@ -1,6 +1,6 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
 import { changeDashboardPassword } from "@/lib/auth";
-import { requireDashboardUser } from "@/lib/authorization";
+import { requireSessionActor } from "@/lib/access";
 import { changePasswordSchema, type ChangePasswordInput } from "@/lib/validation";
 
 /**
@@ -12,7 +12,7 @@ import { changePasswordSchema, type ChangePasswordInput } from "@/lib/validation
  */
 export async function POST(request: Request): Promise<Response> {
   try {
-    const user = await requireDashboardUser();
+    const user = await requireSessionActor();
     const input: ChangePasswordInput = changePasswordSchema.parse(
       await readJsonBody<unknown>(request),
     );

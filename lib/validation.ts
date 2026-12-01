@@ -617,25 +617,6 @@ export type KeyCreateApplicationInput = z.infer<
   typeof keyCreateApplicationSchema
 >;
 
-/**
- * Create a CUSTOMER ACCOUNT through a platform key.
- *
- * This is what produces the "account with no password" the user described: the
- * row is created in the same `users` collection as every self-registered
- * account, with no `passwordHash`, so sign-in answers NO_PASSWORD_SET and the
- * owner can claim one with an emailed code.
- *
- * `name` is required because the model requires it, but there is no `password`
- * field here and adding one would defeat the entire purpose.
- */
-export const keyCreateUserSchema = z.object({
-  name: nameSchema,
-  email: emailSchema,
-  username: usernameSchema,
-});
-
-export type KeyCreateUserInput = z.infer<typeof keyCreateUserSchema>;
-
 // ---------------------------------------------------------------------------
 // Resellers
 // ---------------------------------------------------------------------------
@@ -656,3 +637,22 @@ export const respondInvitationSchema = z.object({
 });
 
 export type UpdateResellerInput = z.infer<typeof updateResellerSchema>;
+
+// ---------------------------------------------------------------------------
+// User API keys (Settings -> API keys)
+// ---------------------------------------------------------------------------
+
+export const createUserApiKeySchema = z.object({
+  name: z.string().trim().min(1, "Give the key a name.").max(64, "At most 64 characters."),
+  /** Days until the key stops working. `null`/omitted = never expires. */
+  expiresInDays: z.coerce
+    .number()
+    .int()
+    .min(1, "At least 1 day.")
+    .max(3650, "At most 3650 days.")
+    .nullable()
+    .optional()
+    .default(null),
+});
+
+export type CreateUserApiKeyInput = z.infer<typeof createUserApiKeySchema>;

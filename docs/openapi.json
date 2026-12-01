@@ -3,7 +3,7 @@
   "info": {
     "title": "FastAuth API",
     "version": "1.0.0",
-    "description": "Authentication, licensing and device management for your applications.\n\n## Response envelope\nEvery response uses one of two shapes:\n\n```json\n{ \"success\": true, \"data\": { } }\n{ \"success\": false, \"error\": \"CODE\", \"message\": \"Human readable.\" }\n```\n\n`error` is a stable machine-readable code; `message` is for humans.\n\n## Four realms, four credentials\n\n| Realm | Credential | Used by |\n| --- | --- | --- |\n| End user | `Authorization: Bearer <sessionToken>` | your game / desktop app |\n| API key | `X-Api-Key: fak_...` | your backend, scripts, CI |\n| Customer | httpOnly `fa_session` cookie | the dashboard |\n| Operator | httpOnly `fa_admin_session` cookie | platform administration only |\n\nThese are never interchangeable.\n\n## Expiry semantics\n\n`expiresAt` is an absolute ISO-8601 instant; `null` means the licence never\nexpires. A user is rejected with `ACCOUNT_EXPIRED` once `expiresAt` has passed.\n\n## Device limits\n\n`deviceId` is a client-supplied identifier. It caps how many devices may\nactivate one licence at a time — a seat-control mechanism, not tamper-proof\nhardware attestation."
+    "description": "Authentication, licensing and device management for your applications.\n\n## Response envelope\nEvery response uses one of two shapes:\n\n```json\n{ \"success\": true, \"data\": { } }\n{ \"success\": false, \"error\": \"CODE\", \"message\": \"Human readable.\" }\n```\n\n`error` is a stable machine-readable code; `message` is for humans.\n\n## Realms and credentials\n\n| Realm | Credential | Used by |\n| --- | --- | --- |\n| End user | `Authorization: Bearer <sessionToken>` | your game / desktop app |\n| Operator-issued API key | `X-Api-Key: fak_...` (platform or app scope) | /api/keys — your backend, scripts, CI |\n| Customer | httpOnly `fa_session` cookie, or a USER API key `X-Api-Key: fak_...` | /api/dashboard — the dashboard, or your own website/server |\n| Operator | httpOnly `fa_admin_session` cookie | platform administration only |\n\nA user key works only on `/api/dashboard/*`; platform and app keys work only on `/api/keys/*`.\n\n## Expiry semantics\n\n`expiresAt` is an absolute ISO-8601 instant; `null` means the licence never\nexpires. A user is rejected with `ACCOUNT_EXPIRED` once `expiresAt` has passed.\n\n## Device limits\n\n`deviceId` is a client-supplied identifier. It caps how many devices may\nactivate one licence at a time — a seat-control mechanism, not tamper-proof\nhardware attestation."
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
     },
     {
       "name": "dashboard",
-      "description": "Customer API — manage your applications and users from the dashboard."
+      "description": "Account API — manage your account, applications, resellers and end users with a user API key or a browser session."
     },
     {
       "name": "admin",
@@ -63,11 +63,17 @@
         "name": "fa_app_session",
         "description": "An application end user's portal session cookie."
       },
+      "userKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "A USER API key created in the dashboard under Settings → API keys. It acts as your account with exactly your permissions, on /api/dashboard/*."
+      },
       "apiKeyAuth": {
         "type": "apiKey",
         "in": "header",
         "name": "X-Api-Key",
-        "description": "A management API key from `npm run create-api-key`. A platform key manages every application; an app key is pinned to one application and manages its users and devices."
+        "description": "An operator-issued management API key (`npm run create-api-key`). A platform key manages every application; an app key is pinned to one application and manages its users and devices."
       }
     },
     "schemas": {
@@ -105,6 +111,9 @@
               "METHOD_NOT_ALLOWED",
               "PAYLOAD_TOO_LARGE",
               "UNAUTHORIZED",
+              "API_KEY_LIMIT_REACHED",
+              "BROWSER_ONLY",
+              "SESSION_REQUIRED",
               "INVALID_CREDENTIALS",
               "SESSION_EXPIRED",
               "SESSION_REVOKED",
@@ -972,137 +981,6 @@
                   "success": false,
                   "error": "INVALID_API_KEY",
                   "message": "Missing, unknown, expired or revoked key."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/keys/customers": {
-      "post": {
-        "operationId": "keys-create-customer",
-        "summary": "Platform key only. Creates an account that has NO password.",
-        "description": "Create a customer account\n\n**Platform keys only.**\n\nWrites into the SAME `users` collection as self-registration — there is no separate \"platform account\" type. The only differences are `authSource: \"platform\"` and **no password at all**.\n\nBecause there is no password, that person signing in with one gets `409 NO_PASSWORD_SET` and is directed to `POST /api/auth/set-password/request`, which emails them a 6-digit code. From then on the account behaves exactly like any other.\n\nThe account is created already **verified**: you supplied the address, so there is nothing for the customer to prove.\n\n`hasPassword` in the response is the field to check. It is derived from the stored hash, so it cannot drift.",
-        "tags": [
-          "keys"
-        ],
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/keys/customers \\\n  -H \"Content-Type: application/json\" \\\n  -H \"X-Api-Key: $FASTAUTH_API_KEY\" \\\n  -d '{\"name\":\"Ada Lovelace\",\"email\":\"ada@company.com\",\"username\":\"acme\"}'",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": true,
-            "description": "A platform-scoped key.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "description": "Display name, 1–80 characters.",
-                    "example": "Ada Lovelace"
-                  },
-                  "email": {
-                    "type": "string",
-                    "description": "Unique, lowercased. This is where the password-setup code will be sent.",
-                    "example": "ada@company.com"
-                  },
-                  "username": {
-                    "type": "string",
-                    "description": "3–32 chars, unique platform-wide.",
-                    "example": "acme"
-                  }
-                },
-                "required": [
-                  "name",
-                  "email",
-                  "username"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": true,
-                  "data": {
-                    "user": {
-                      "id": "6abc…",
-                      "email": "ada@company.com",
-                      "username": "acme",
-                      "authSource": "platform",
-                      "emailVerified": true,
-                      "hasPassword": false
-                    },
-                    "passwordSet": false,
-                    "nextStep": "The account holder signs in with a social provider, or claims a password via POST /api/auth/set-password/request."
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VALIDATION_ERROR — Missing or malformed field.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "VALIDATION_ERROR",
-                  "message": "Missing or malformed field."
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "INVALID_API_KEY — Missing, unknown, expired or revoked key.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "INVALID_API_KEY",
-                  "message": "Missing, unknown, expired or revoked key."
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "API_KEY_SCOPE_DENIED — The key is scoped to a single application.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "API_KEY_SCOPE_DENIED",
-                  "message": "The key is scoped to a single application."
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "USERNAME_TAKEN — That username is already taken.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "USERNAME_TAKEN",
-                  "message": "That username is already taken."
                 }
               }
             }
@@ -2614,283 +2492,11 @@
         }
       }
     },
-    "/api/auth/register": {
-      "post": {
-        "operationId": "dash-register",
-        "summary": "Register a customer account and email them a 6-digit verification code.",
-        "description": "Create a dashboard account\n\n**No session is issued.** The account is created UNVERIFIED and cannot be used until the code is entered via `POST /api/auth/verify-email`. This is what stops somebody registering with an address they do not own and then receiving password-reset mail for a victim account.\n\nThe password IS hashed and stored at this point, so the account is never locked out if the email fails to send — the user can simply request another code.\n\nThe code is returned by neither this call nor any other. The only copy goes to the inbox.\n\nThe dashboard UI handles both steps for you; this is the raw API for scripted signup.",
-        "tags": [
-          "dashboard"
-        ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/auth/register \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"Ada Lovelace\",\"email\":\"you@company.com\",\"username\":\"acme\",\"password\":\"Owner123\"}'",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "description": "Display name, 1–80 chars. Spaces, punctuation and non-Latin scripts are allowed.",
-                    "example": "Ada Lovelace"
-                  },
-                  "email": {
-                    "type": "string",
-                    "description": "Unique, lowercased. The verification code is sent here.",
-                    "example": "you@company.com"
-                  },
-                  "username": {
-                    "type": "string",
-                    "description": "3–32 chars, unique platform-wide.",
-                    "example": "acme"
-                  },
-                  "password": {
-                    "type": "string",
-                    "description": "8+ chars with upper case, lower case and a number.",
-                    "example": "Owner123"
-                  }
-                },
-                "required": [
-                  "name",
-                  "email",
-                  "username",
-                  "password"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": true,
-                  "data": {
-                    "user": {
-                      "id": "6abc…",
-                      "email": "you@company.com",
-                      "username": "acme",
-                      "authSource": "self",
-                      "emailVerified": false,
-                      "hasPassword": true
-                    },
-                    "verificationRequired": true
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VALIDATION_ERROR — Weak password or malformed field.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "VALIDATION_ERROR",
-                  "message": "Weak password or malformed field."
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "USERNAME_TAKEN — Username already taken.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "USERNAME_TAKEN",
-                  "message": "Username already taken."
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "RATE_LIMITED — Too many signup attempts from this IP.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "RATE_LIMITED",
-                  "message": "Too many signup attempts from this IP."
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "EMAIL_DELIVERY_FAILED — The code could not be sent. Retry.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "EMAIL_DELIVERY_FAILED",
-                  "message": "The code could not be sent. Retry."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/verify-email": {
-      "post": {
-        "operationId": "dash-verify-email",
-        "summary": "Confirm the emailed 6-digit code, then sign in.",
-        "description": "Verify an email address\n\nVerifying and signing in are ONE call on purpose. Splitting them would let an attacker who intercepted the code verify the account and then sit waiting for the real owner to type a password.\n\nThe code is single-use and expires in `EMAIL_CODE_TTL_MINUTES` (15 by default). Requesting a new one invalidates the previous.\n\nAlready-verified accounts succeed idempotently, so re-entering a code after a resend is not an error.",
-        "tags": [
-          "dashboard"
-        ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/auth/verify-email \\\n  -H \"Content-Type: application/json\" -c cookies.txt \\\n  -d '{\"email\":\"you@company.com\",\"code\":\"481902\"}'",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "description": "The address the code was sent to.",
-                    "example": "you@company.com"
-                  },
-                  "code": {
-                    "type": "string",
-                    "description": "The 6-digit code from the email.",
-                    "example": "481902"
-                  }
-                },
-                "required": [
-                  "email",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": true,
-                  "data": {
-                    "user": {
-                      "id": "6abc…",
-                      "email": "you@company.com",
-                      "emailVerified": true,
-                      "hasPassword": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VERIFICATION_CODE_EXPIRED — The code was correct but has timed out.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "VERIFICATION_CODE_EXPIRED",
-                  "message": "The code was correct but has timed out."
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "TOO_MANY_CODE_ATTEMPTS — Too many wrong codes; the code was destroyed.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "TOO_MANY_CODE_ATTEMPTS",
-                  "message": "Too many wrong codes; the code was destroyed."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/resend-verification": {
-      "post": {
-        "operationId": "dash-resend-verification",
-        "summary": "Email a fresh 6-digit code to an unverified account.",
-        "description": "Resend the verification code\n\nThe response is IDENTICAL for an unknown address and an already-verified one, so this cannot be used to discover who is registered.\n\nRate limited per address, not per IP, so a shared office IP cannot lock out one person.",
-        "tags": [
-          "dashboard"
-        ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/auth/resend-verification \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"you@company.com\"}'",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "description": "The address awaiting verification.",
-                    "example": "you@company.com"
-                  }
-                },
-                "required": [
-                  "email"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": true,
-                  "data": {
-                    "sent": true,
-                    "message": "If that address is awaiting verification, a new code is on its way."
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "RATE_LIMITED — Too many codes requested for this address.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "RATE_LIMITED",
-                  "message": "Too many codes requested for this address."
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "EMAIL_DELIVERY_FAILED — The code could not be sent.",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": false,
-                  "error": "EMAIL_DELIVERY_FAILED",
-                  "message": "The code could not be sent."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/auth/set-password/request": {
       "post": {
         "operationId": "dash-request-password",
         "summary": "Email a code to an account that has no password, so one can be claimed.",
-        "description": "Request a password-setup code\n\nThis is the path for an account created by an operator (`POST /api/keys/customers`) or through social sign-in. Both exist in the same `users` collection with `passwordHash: null`.\n\nOnly accounts with NO password qualify. A request for an account that already has one is a password-RESET attempt, and treating it as a setup would let anyone who knows an address overwrite a working credential by \"claiming\" it. Such a request is silently ignored.\n\nThe response is identical for an unknown address, an address that already has a password, and a real one.",
+        "description": "Request a password-setup code\n\nThis is the path for an account created through social sign-in, which has no password until one is claimed.\n\nOnly accounts with NO password qualify. A request for an account that already has one is a password-RESET attempt, and treating it as a setup would let anyone who knows an address overwrite a working credential by \"claiming\" it. Such a request is silently ignored.\n\nThe response is identical for an unknown address, an address that already has a password, and a real one.",
         "tags": [
           "dashboard"
         ],
@@ -3559,7 +3165,7 @@
     "/api/dashboard/applications": {
       "get": {
         "operationId": "dash-apps-list",
-        "summary": "Every application owned by the signed-in account.",
+        "summary": "The applications you own, plus the ones other owners invited you to resell (`shared`).",
         "description": "List applications",
         "tags": [
           "dashboard"
@@ -3567,9 +3173,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications -b cookies.txt",
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "responses": {
           "200": {
             "description": "Success",
@@ -3608,9 +3217,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{\"name\":\"MyGame\",\"description\":\"Our shooter\"}'",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{\"name\":\"MyGame\",\"description\":\"Our shooter\"}'",
         "requestBody": {
           "required": true,
           "content": {
@@ -3683,7 +3295,7 @@
     "/api/dashboard/applications/:appId": {
       "get": {
         "operationId": "dash-app-get",
-        "summary": "Fetch one application you own.",
+        "summary": "Fetch one application you own or resell.",
         "description": "Get an application",
         "tags": [
           "dashboard"
@@ -3691,9 +3303,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc… -b cookies.txt",
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc… -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -3760,9 +3375,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc… \\\n  -H \"Content-Type: application/json\" -b cookies.txt -d '{\"name\":\"MyGame v2\"}'",
+        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc… \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" -d '{\"name\":\"MyGame v2\"}'",
         "parameters": [
           {
             "name": "appId",
@@ -3836,9 +3454,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc… -b cookies.txt",
+        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc… -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -3890,9 +3511,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/rotate-secret -b cookies.txt",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/rotate-secret -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -3947,9 +3571,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl \"https://your-domain.example/api/dashboard/applications/6abc…/users?status=banned\" -b cookies.txt",
+        "x-curl-example": "curl \"https://your-domain.example/api/dashboard/applications/6abc…/users?status=banned\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4055,9 +3682,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{\"name\":\"Peter Player\",\"username\":\"player123\",\"password\":\"Secret123\",\"maxDevices\":2,\n       \"expiresAt\":\"2026-10-30T00:00:00.000Z\"}'",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{\"name\":\"Peter Player\",\"username\":\"player123\",\"password\":\"Secret123\",\"maxDevices\":2,\n       \"expiresAt\":\"2026-10-30T00:00:00.000Z\"}'",
         "parameters": [
           {
             "name": "appId",
@@ -4170,9 +3800,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -b cookies.txt",
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4235,9 +3868,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{\"name\":\"Peter Player\",\"maxDevices\":3,\"notes\":\"VIP\"}'",
+        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{\"name\":\"Peter Player\",\"maxDevices\":3,\"notes\":\"VIP\"}'",
         "parameters": [
           {
             "name": "appId",
@@ -4334,9 +3970,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -b cookies.txt",
+        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/users/6abd… -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4397,9 +4036,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/ban \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{\"reason\":\"Chargeback fraud\",\"revokeSessions\":true}'",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/ban \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{\"reason\":\"Chargeback fraud\",\"revokeSessions\":true}'",
         "parameters": [
           {
             "name": "appId",
@@ -4485,9 +4127,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/unban \\\n  -H \"Content-Type: application/json\" -b cookies.txt -d '{}'",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/unban \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" -d '{}'",
         "parameters": [
           {
             "name": "appId",
@@ -4568,9 +4213,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/extend \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{\"days\":30,\"from\":\"previous\"}'",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/extend \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{\"days\":30,\"from\":\"previous\"}'",
         "parameters": [
           {
             "name": "appId",
@@ -4657,9 +4305,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/reset-devices -b cookies.txt",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/reset-devices -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4720,9 +4371,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/revoke-sessions -b cookies.txt",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6abd…/revoke-sessions -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4783,9 +4437,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/devices -b cookies.txt",
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/devices -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4886,9 +4543,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/devices/6abf… -b cookies.txt",
+        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/devices/6abf… -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -4959,9 +4619,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/devices/6def… \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{ \"deviceName\": \"Work laptop\", \"deviceId\": \"device-8f2a91c4\" }'",
+        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/devices/6def… \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{ \"deviceName\": \"Work laptop\", \"deviceId\": \"device-8f2a91c4\" }'",
         "parameters": [
           {
             "name": "appId",
@@ -5075,9 +4738,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/sessions -b cookies.txt",
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/sessions -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -5150,9 +4816,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl \"https://your-domain.example/api/dashboard/applications/6abc…/logs?action=LOGIN_FAILED\" -b cookies.txt",
+        "x-curl-example": "curl \"https://your-domain.example/api/dashboard/applications/6abc…/logs?action=LOGIN_FAILED\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -5245,9 +4914,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/stats -b cookies.txt",
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/stats -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
         "parameters": [
           {
             "name": "appId",
@@ -5372,9 +5044,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/status \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{ \"status\": \"suspended\" }'",
+        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/status \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{ \"status\": \"suspended\" }'",
         "parameters": [
           {
             "name": "appId",
@@ -5461,9 +5136,12 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
           }
         ],
-        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6def…/reset-password \\\n  -H \"Content-Type: application/json\" -b cookies.txt -d '{}'",
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/users/6def…/reset-password \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" -d '{}'",
         "parameters": [
           {
             "name": "appId",
@@ -5511,6 +5189,699 @@
                   "success": false,
                   "error": "NOT_FOUND",
                   "message": "Not yours, or does not exist."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/account": {
+      "get": {
+        "operationId": "account-get",
+        "summary": "Read-only: who the key acts as, its plan usage, and how many applications you own and resell. The best first call to check a key works.",
+        "description": "Get your account",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
+          }
+        ],
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/account \\\n  -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "user": {
+                      "id": "6abc…",
+                      "email": "ada@example.com",
+                      "username": "ada",
+                      "name": "Ada Lovelace"
+                    },
+                    "plan": {
+                      "plan": {
+                        "id": "starter",
+                        "name": "Starter",
+                        "appLimit": 10
+                      },
+                      "used": 3,
+                      "limit": 10,
+                      "remaining": 7,
+                      "overLimit": false,
+                      "canCreate": true
+                    },
+                    "applications": {
+                      "owned": 3,
+                      "shared": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY — Missing, unknown, expired or revoked key (and no session cookie).",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "INVALID_API_KEY",
+                  "message": "Missing, unknown, expired or revoked key (and no session cookie)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/api-keys": {
+      "get": {
+        "operationId": "apikeys-list",
+        "summary": "Your user API keys with prefix, last four characters, expiry and last use. Plaintext is never returned.",
+        "description": "List your API keys\n\n**Browser session only.** Called with an API key this returns `403 SESSION_REQUIRED`, so a leaked key can never list, create or revoke keys.\n\nCreate keys in the dashboard under **Settings → API keys**, or with `POST` below from a signed-in session.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/api-keys -b cookies.txt",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "limit": 10,
+                    "keys": [
+                      {
+                        "id": "6aaa…",
+                        "name": "my-website",
+                        "scope": "user",
+                        "keyPrefix": "fak_AbCdEf",
+                        "keyFingerprint": "x9Qz",
+                        "expiresAt": null,
+                        "revokedAt": null,
+                        "lastUsedAt": "…",
+                        "createdAt": "…"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SESSION_REQUIRED — Called with an API key instead of a browser session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "SESSION_REQUIRED",
+                  "message": "Called with an API key instead of a browser session."
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "apikeys-create",
+        "summary": "Mint a user API key. The plaintext `key` is returned exactly once.",
+        "description": "Create an API key\n\n**Browser session only** — see *List your API keys*.\n\nAt most 10 active keys per account (`403 API_KEY_LIMIT_REACHED`). Revoked and expired keys do not count.\n\nStore the key in your server's secrets. Never ship it in browser or app code.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/api-keys \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{ \"name\": \"my-website\", \"expiresInDays\": 90 }'",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Label, 1–64 characters, e.g. the site that uses it.",
+                    "example": "my-website"
+                  },
+                  "expiresInDays": {
+                    "type": "string",
+                    "description": "1–3650 days until it stops working. `null` or omitted = never expires."
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "key": "fak_…shown-once…",
+                    "apiKey": {
+                      "id": "6aaa…",
+                      "name": "my-website",
+                      "scope": "user",
+                      "keyPrefix": "fak_AbCdEf",
+                      "keyFingerprint": "x9Qz",
+                      "expiresAt": "…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR — Missing name or invalid expiry.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "VALIDATION_ERROR",
+                  "message": "Missing name or invalid expiry."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SESSION_REQUIRED — Called with an API key instead of a browser session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "SESSION_REQUIRED",
+                  "message": "Called with an API key instead of a browser session."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/api-keys/:keyId": {
+      "delete": {
+        "operationId": "apikeys-revoke",
+        "summary": "Kill one of your keys immediately. Idempotent.",
+        "description": "Revoke an API key\n\n**Browser session only.** Another account's key id returns `404`, the same as an unknown id.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/api-keys/6aaa… -b cookies.txt",
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "description": "The key's `id` from the list (not the key itself).",
+            "example": "6aaa…",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "key": {
+                      "id": "6aaa…",
+                      "revokedAt": "…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SESSION_REQUIRED — Called with an API key instead of a browser session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "SESSION_REQUIRED",
+                  "message": "Called with an API key instead of a browser session."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — Not your key, or it does not exist.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "NOT_FOUND",
+                  "message": "Not your key, or it does not exist."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/applications/:appId/resellers": {
+      "get": {
+        "operationId": "resellers-list",
+        "summary": "Resellers and pending invitations of an application you own.",
+        "description": "List resellers\n\nOwner only. A reseller, or anyone else, receives `404`.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
+          }
+        ],
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/applications/6abc…/resellers \\\n  -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "description": "Application ObjectId.",
+            "example": "6abc…",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "resellers": [
+                      {
+                        "id": "6mem…",
+                        "applicationId": "6abc…",
+                        "email": "sam@example.com",
+                        "userId": "6usr…",
+                        "name": "Sam",
+                        "status": "active",
+                        "isExpired": false,
+                        "usersCreated": 12,
+                        "expiresAt": "…",
+                        "createdAt": "…",
+                        "acceptedAt": "…"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — Not your application, or it does not exist.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "NOT_FOUND",
+                  "message": "Not your application, or it does not exist."
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "resellers-invite",
+        "summary": "Invite someone by email to resell your application.",
+        "description": "Invite a reseller\n\nOwner only. The invitee signs in with the same, verified email and accepts.\n\nThe response carries the invitation `link` and whether an email was actually sent (`emailSent` is false when SMTP is not configured).",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
+          }
+        ],
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/applications/6abc…/resellers \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{ \"email\": \"sam@example.com\" }'",
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "description": "Application ObjectId.",
+            "example": "6abc…",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "The invitee's email address.",
+                    "example": "sam@example.com"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "link": "https://your-domain.example/invite/…",
+                    "emailSent": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR — Invalid email.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "VALIDATION_ERROR",
+                  "message": "Invalid email."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/applications/:appId/resellers/:memberId": {
+      "patch": {
+        "operationId": "resellers-update",
+        "summary": "Temporarily block a reseller without removing them.",
+        "description": "Suspend or reinstate a reseller\n\nOwner only.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
+          }
+        ],
+        "x-curl-example": "curl -X PATCH https://your-domain.example/api/dashboard/applications/6abc…/resellers/6mem… \\\n  -H \"Content-Type: application/json\" -H \"X-Api-Key: $FASTAUTH_USER_KEY\" \\\n  -d '{ \"suspended\": true }'",
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "description": "Application ObjectId.",
+            "example": "6abc…",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "description": "The reseller's membership `id`.",
+            "example": "6mem…",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "suspended": {
+                    "type": "boolean",
+                    "description": "`true` to suspend, `false` to reinstate."
+                  }
+                },
+                "required": [
+                  "suspended"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "updated": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — Unknown application or membership.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "NOT_FOUND",
+                  "message": "Unknown application or membership."
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resellers-remove",
+        "summary": "Ends the reseller's access. Their customers are kept and become yours.",
+        "description": "Remove a reseller / withdraw an invitation\n\nOwner only.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "userKeyAuth": []
+          }
+        ],
+        "x-curl-example": "curl -X DELETE https://your-domain.example/api/dashboard/applications/6abc…/resellers/6mem… \\\n  -H \"X-Api-Key: $FASTAUTH_USER_KEY\"",
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "description": "Application ObjectId.",
+            "example": "6abc…",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "description": "Membership `id`.",
+            "example": "6mem…",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "removed": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — Unknown application or membership.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "NOT_FOUND",
+                  "message": "Unknown application or membership."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/invitations": {
+      "get": {
+        "operationId": "invitations-list",
+        "summary": "Reseller invitations waiting for your account (matched on your verified email).",
+        "description": "List invitations to you\n\n**Browser session only** — accepting reseller access is an account action, so an API key gets `403 SESSION_REQUIRED`.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-curl-example": "curl https://your-domain.example/api/dashboard/invitations -b cookies.txt",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "invitations": [
+                      {
+                        "id": "6mem…",
+                        "applicationName": "MyGame",
+                        "ownerName": "Ada Lovelace",
+                        "expiresAt": "…"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/invitations/:memberId": {
+      "post": {
+        "operationId": "invitations-respond",
+        "summary": "On accept, the application appears in your `shared` applications with reseller access.",
+        "description": "Accept or decline an invitation\n\n**Browser session only** — an API key gets `403 SESSION_REQUIRED`.",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-curl-example": "curl -X POST https://your-domain.example/api/dashboard/invitations/6mem… \\\n  -H \"Content-Type: application/json\" -b cookies.txt \\\n  -d '{ \"accept\": true }'",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "description": "Invitation `id` from the list.",
+            "example": "6mem…",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accept": {
+                    "type": "boolean",
+                    "description": "`true` to accept, `false` to decline."
+                  }
+                },
+                "required": [
+                  "accept"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "accepted": true,
+                    "applicationId": "6abc…"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — Unknown, expired or already-answered invitation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": "NOT_FOUND",
+                  "message": "Unknown, expired or already-answered invitation."
                 }
               }
             }

@@ -16,6 +16,7 @@ const AUTH_LABEL: Record<EndpointDoc["auth"], { label: string; icon: typeof Glob
   none: { label: "Public", icon: Globe },
   bearer: { label: "Bearer token", icon: KeyRound },
   cookie: { label: "Customer cookie", icon: Cookie },
+  "cookie-or-user-key": { label: "Cookie or user key", icon: KeySquare },
   "admin-cookie": { label: "Operator cookie", icon: ShieldCheck },
   "portal-cookie": { label: "End-user cookie", icon: Cookie },
   "api-key": { label: "API key", icon: KeySquare },

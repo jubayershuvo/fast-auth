@@ -24,6 +24,10 @@ import { ApplicationModel } from "@/models/Application";
  *   valid, unrevoked, unexpired API key
  *     -> scope "app"      => key.applicationId === target application
  *     -> scope "platform" => no application constraint
+ *     -> scope "user"     => NOT accepted by `/api/keys/*` at all. A user key is
+ *                            resolved by lib/user-api-keys.ts into the account it
+ *                            belongs to, and then goes through the SAME owner /
+ *                            reseller checks as a browser session (lib/access.ts).
  *
  * A path `appId` is only ever a LOOKUP KEY. It is compared against the scope
  * bound to the credential, so widening access to a second application requires
@@ -51,6 +55,8 @@ export type ApiKeyIdentity = {
   scope: ApiKeyScope;
   /** null for a platform key, which is not pinned to any application. */
   applicationId: string | null;
+  /** The dashboard account a "user" key acts as; null for platform/app keys. */
+  userId: string | null;
 };
 
 /** An application the presented key is allowed to act on. */
@@ -68,38 +74,42 @@ export type KeyedApplication = {
   updatedAt: Date;
 };
 
-/** Read the raw header. Returns null when absent, so callers can distinguish. */
-function readApiKeyHeader(request: Request): string | null {
-  const raw = request.headers.get(API_KEY_HEADER);
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-/**
- * Refuse a flood of bad keys before any database work.
- *
- * Keyed on IP only, and it is NOT reset on success: it throttles requests
- * presenting an invalid key, not requests from a busy-but-valid integration.
- * Clearing it on success would let an attacker reset the budget by appending a
- * guessed key to a valid one.
- */
-
 /**
  * Authenticate an `X-Api-Key` header.
  *
  * Returns null for EVERY failure mode so there is a single call site for the
  * refusal. The database lookup is by hash, so a wrong key costs one indexed
  * lookup and nothing more — no password hash, no comparison oracle.
+ *
+ * RATE LIMIT: IP-keyed, and only FAILED lookups consume it. A busy but valid
+ * integration therefore never throttles itself, while a client guessing keys is
+ * cut off after `API_KEY_RATE_LIMIT_MAX` misses per window. Success deliberately
+ * does not reset it either, so appending a guess to a valid key cannot refill the
+ * budget.
  */
-export async function resolveApiKey(
-  request: Request,
+export async function resolveApiKeyFromHeaders(
+  headers: Headers,
 ): Promise<ApiKeyIdentity | null> {
-  const presented = readApiKeyHeader(request);
-  if (!presented) return null;
+  const raw = headers.get(API_KEY_HEADER)?.trim();
+  if (!raw) return null;
 
-  assertNotRateLimited(request);
+  const { ip } = getRequestContext({ headers });
+  const limitKey = `api-key:${ip ?? "unknown"}`;
+  const max = env.apiKeyRateLimitMax;
+  if (!checkRateLimit(limitKey, max).allowed) {
+    throw ApiError.rateLimited("Too many invalid API key attempts. Try again shortly.");
+  }
 
+  const identity = await lookupKey(raw, ip);
+  if (!identity) consumeRateLimit(limitKey, max, env.apiKeyRateLimitWindowMs);
+  return identity;
+}
+
+export function resolveApiKey(request: Request): Promise<ApiKeyIdentity | null> {
+  return resolveApiKeyFromHeaders(request.headers);
+}
+
+async function lookupKey(presented: string, ip: string | null): Promise<ApiKeyIdentity | null> {
   await connectToDatabase();
 
   // `+keyHash` because it is `select: false` — the only way to read it is to
@@ -113,16 +123,16 @@ export async function resolveApiKey(
   if (key.expiresAt !== null && key.expiresAt.getTime() <= Date.now()) return null;
 
   // A malformed row is treated as a failed key rather than being trusted: a
-  // half-configured key must never silently behave as a platform key.
-  if (key.scope === "app" && !key.applicationId) return null;
-  if (key.scope === "platform" && key.applicationId) return null;
+  // half-configured key must never silently behave as a broader key.
+  if (key.scope === "app" && (!key.applicationId || key.userId)) return null;
+  if (key.scope === "platform" && (key.applicationId || key.userId)) return null;
+  if (key.scope === "user" && (!key.userId || key.applicationId)) return null;
 
-  // Liveness bookkeeping. Fire-and-forget: an operator reading `lastUsedAt`
-  // must never be able to slow down or fail a customer's provisioning call.
-  const { ip } = getRequestContext(request);
+  // Liveness bookkeeping. Fire-and-forget: reading `lastUsedAt` must never be
+  // able to slow down or fail a customer's call.
   void ApiKeyModel.updateOne(
     { _id: key._id },
-    { $set: { lastUsedAt: new Date(), lastUsedIp: ip ?? null } },
+    { $set: { lastUsedAt: new Date(), lastUsedIp: ip } },
   ).catch(() => undefined);
 
   return {
@@ -130,6 +140,7 @@ export async function resolveApiKey(
     name: key.name,
     scope: key.scope,
     applicationId: key.applicationId ? key.applicationId.toString() : null,
+    userId: key.userId ? key.userId.toString() : null,
   };
 }
 
@@ -159,7 +170,7 @@ export async function requirePlatformApiKey(
     throw new ApiError(
       403,
       ErrorCode.API_KEY_SCOPE_DENIED,
-      "This API key is scoped to a single application and cannot manage applications. Issue a platform key for that.",
+      "This API key is not a platform key. Platform-wide application management needs a platform key.",
     );
   }
   return identity;
@@ -177,6 +188,16 @@ export async function requireKeyedApplication(
   applicationId: string,
 ): Promise<{ key: ApiKeyIdentity; application: KeyedApplication }> {
   const key = await requireApiKey(request);
+  if (key.scope === "user") {
+    // A user key belongs to the account API (`/api/dashboard/*`), where the
+    // account's owner/reseller role decides what it may touch. Letting it fall
+    // through here would treat it as an unpinned (platform-like) key.
+    throw new ApiError(
+      403,
+      ErrorCode.API_KEY_SCOPE_DENIED,
+      "This is a user API key. Use it on the account API (/api/dashboard/...), not /api/keys/....",
+    );
+  }
   await connectToDatabase();
 
   if (!Types.ObjectId.isValid(applicationId)) {
@@ -217,17 +238,4 @@ export async function requireKeyedApplication(
 /** The Mongo id of the application the caller is acting on. */
 export function keyedApplicationId(application: KeyedApplication): string {
   return application._id.toString();
-}
-
-function assertNotRateLimited(request: Request): void {
-  const { ip } = getRequestContext(request);
-  const key = `api-key:${ip ?? "unknown"}`;
-  const max = env.apiKeyRateLimitMax;
-
-  if (!checkRateLimit(key, max).allowed) {
-    throw ApiError.rateLimited(
-      "Too many invalid API key attempts. Try again shortly.",
-    );
-  }
-  consumeRateLimit(key, max, env.apiKeyRateLimitWindowMs);
 }

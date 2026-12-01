@@ -60,6 +60,7 @@ const AUTH_LABEL = {
   none: "None (public)",
   bearer: "`Authorization: Bearer <sessionToken>`",
   cookie: "Dashboard session cookie (`fa_session`)",
+  "cookie-or-user-key": "Dashboard session cookie **or** a user API key: `X-Api-Key: fak_...`",
   "admin-cookie": "Operator session cookie (`fa_admin_session`)",
   "portal-cookie": "End-user portal cookie (`fa_app_session`)",
   "api-key": "`X-Api-Key: fak_...`",
@@ -98,7 +99,7 @@ lines.push("## Choosing the right API", "", "| You are building… | Use | Authe
 const GROUP_AUTH = {
   v1: "End user: `X-App-Id` header, then `Authorization: Bearer <sessionToken>`",
   keys: AUTH_LABEL["api-key"],
-  dashboard: AUTH_LABEL.cookie,
+  dashboard: AUTH_LABEL["cookie-or-user-key"],
   portal: AUTH_LABEL["portal-cookie"],
   admin: AUTH_LABEL["admin-cookie"],
 };

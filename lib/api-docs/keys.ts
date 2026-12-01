@@ -53,55 +53,6 @@ export const KEY_ENDPOINTS: EndpointDoc[] = [
     errors: [{ status: 401, code: "INVALID_API_KEY", when: "Missing, unknown, expired or revoked key." }],
   },
   {
-    id: "keys-create-customer",
-    method: "POST",
-    path: "/api/keys/customers",
-    group: "keys",
-    title: "Create a customer account",
-    summary: "Platform key only. Creates an account that has NO password.",
-    auth: "api-key",
-    successStatus: 201,
-    notes: [
-      "**Platform keys only.**",
-      "Writes into the SAME `users` collection as self-registration — there is no separate \"platform account\" type. The only differences are `authSource: \"platform\"` and **no password at all**.",
-      "Because there is no password, that person signing in with one gets `409 NO_PASSWORD_SET` and is directed to `POST /api/auth/set-password/request`, which emails them a 6-digit code. From then on the account behaves exactly like any other.",
-      "The account is created already **verified**: you supplied the address, so there is nothing for the customer to prove.",
-      "`hasPassword` in the response is the field to check. It is derived from the stored hash, so it cannot drift.",
-    ],
-    params: [
-      { name: "X-Api-Key", in: "header", type: "string", required: true, description: "A platform-scoped key." },
-      { name: "name", in: "body", type: "string", required: true, description: "Display name, 1–80 characters.", example: "Ada Lovelace" },
-      { name: "email", in: "body", type: "string", required: true, description: "Unique, lowercased. This is where the password-setup code will be sent.", example: "ada@company.com" },
-      { name: "username", in: "body", type: "string", required: true, description: "3–32 chars, unique platform-wide.", example: "acme" },
-    ],
-    requestExample: {
-      lang: "bash",
-      code: `curl -X POST {{BASE_URL}}/api/keys/customers \\
-  -H "Content-Type: application/json" \\
-  -H "X-Api-Key: $FASTAUTH_API_KEY" \\
-  -d '{"name":"Ada Lovelace","email":"ada@company.com","username":"acme"}'`,
-    },
-    responseExample: {
-      lang: "json",
-      code: `{
-  "success": true,
-  "data": {
-    "user": { "id": "6abc…", "email": "ada@company.com", "username": "acme",
-              "authSource": "platform", "emailVerified": true, "hasPassword": false },
-    "passwordSet": false,
-    "nextStep": "The account holder signs in with a social provider, or claims a password via POST /api/auth/set-password/request."
-  }
-}`,
-    },
-    errors: [
-      { status: 400, code: "VALIDATION_ERROR", when: "Missing or malformed field." },
-      { status: 401, code: "INVALID_API_KEY", when: "Missing, unknown, expired or revoked key." },
-      { status: 403, code: "API_KEY_SCOPE_DENIED", when: "The key is scoped to a single application." },
-      { status: 409, code: "EMAIL_TAKEN", when: "That email already has an account." },
-      { status: 409, code: "USERNAME_TAKEN", when: "That username is already taken." },
-    ],
-  },
-  {
     id: "keys-list-applications",
     method: "GET",
     path: "/api/keys/applications",

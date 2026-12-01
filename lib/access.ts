@@ -1,12 +1,14 @@
 import "server-only";
 
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Types } from "mongoose";
 
-import { ApiError } from "@/lib/errors";
+import { ApiError, ErrorCode } from "@/lib/errors";
 import { connectToDatabase } from "@/lib/mongodb";
 import { toObjectId, type OwnedApplication } from "@/lib/authorization";
 import { getSessionUser, type DashboardSessionUser } from "@/lib/session";
+import { getApiKeyUser } from "@/lib/user-api-keys";
 import { AppMemberModel } from "@/models/AppMember";
 import { AppUserModel } from "@/models/AppUser";
 import { ApplicationModel } from "@/models/Application";
@@ -43,12 +45,38 @@ import { DeviceModel } from "@/models/Device";
 export type Actor = DashboardSessionUser;
 export type AppRole = "owner" | "reseller";
 
+/**
+ * JSON-route guard: who is calling?
+ *
+ * Either a signed-in browser session (cookie) or the owner's own server
+ * presenting a USER API key (`X-Api-Key`). Both resolve to the same actor, so
+ * every owner / reseller rule below applies identically to both — a key never
+ * widens access. The cookie is tried first.
+ */
 export async function requireActor(): Promise<Actor> {
-  const actor = await getSessionUser();
+  const actor = (await getSessionUser()) ?? (await getApiKeyUser());
   if (!actor) {
-    throw ApiError.unauthorized("You must be signed in.");
+    throw ApiError.unauthorized("You must be signed in, or send a valid user API key in X-Api-Key.");
   }
   return actor;
+}
+
+/**
+ * Like `requireActor`, but ONLY a browser session qualifies. For actions that
+ * must never be possible with a leaked machine credential — above all, creating
+ * and revoking API keys themselves.
+ */
+export async function requireSessionActor(): Promise<Actor> {
+  const actor = await getSessionUser();
+  if (actor) return actor;
+  if ((await headers()).has("x-api-key")) {
+    throw new ApiError(
+      403,
+      ErrorCode.SESSION_REQUIRED,
+      "This action needs a signed-in browser session. API keys cannot perform it.",
+    );
+  }
+  throw ApiError.unauthorized("You must be signed in.");
 }
 
 export async function requireActorPage(): Promise<Actor> {

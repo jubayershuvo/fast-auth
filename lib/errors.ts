@@ -84,6 +84,12 @@ export const ErrorCode = {
   INVALID_API_KEY: "INVALID_API_KEY",
   /** A valid key, but its scope does not cover this application. */
   API_KEY_SCOPE_DENIED: "API_KEY_SCOPE_DENIED",
+  /** The account already holds the maximum number of live user API keys. */
+  API_KEY_LIMIT_REACHED: "API_KEY_LIMIT_REACHED",
+  /** The call is only allowed from a signed-in browser session, never an API key. */
+  SESSION_REQUIRED: "SESSION_REQUIRED",
+  /** Account registration attempted outside the website (script, API client). */
+  BROWSER_ONLY: "BROWSER_ONLY",
 
   // --- self-service portal (application end users) ---
   /**

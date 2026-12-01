@@ -27,8 +27,14 @@ import { Schema, model, models, type InferSchemaType } from "mongoose";
  *    ever touch that application's users and devices.
  *
  * `applicationId` is required by convention (not by schema) when scope is "app",
- * and MUST be null for "platform" — see the CLI and `lib/api-key.ts`, which
- * refuses a malformed combination rather than trusting a half-configured row.
+ * and MUST be null for "platform" and "user". `userId` is required for "user" and
+ * MUST be null otherwise — `lib/api-key.ts` refuses a malformed combination rather
+ * than trusting a half-configured row.
+ *
+ * USER keys are the one exception to "no HTTP endpoint can mint a key": they are
+ * created from Settings by the signed-in account holder, through a route that
+ * accepts ONLY the browser session cookie (never a key), so a leaked key cannot
+ * be used to mint more of itself. Platform and app keys stay CLI-only.
  */
 const apiKeySchema = new Schema(
   {
@@ -55,12 +61,16 @@ const apiKeySchema = new Schema(
     /** Last 4 characters — the same convention as an application secret. */
     keyFingerprint: { type: String, required: true, maxlength: 8 },
     /**
-     * "platform" -> may manage EVERY application.
-     * "app"      -> may manage users/devices of `applicationId` ONLY.
+     * "platform" -> may manage EVERY application (operator-issued).
+     * "app"      -> may manage users/devices of `applicationId` ONLY (operator-issued).
+     * "user"     -> acts AS the dashboard account `userId`: everything that account can
+     *               do in the dashboard (owned applications, applications it resells,
+     *               their end users), and nothing it cannot. Self-service: the account
+     *               holder mints these in Settings -> API keys.
      */
     scope: {
       type: String,
-      enum: ["platform", "app"],
+      enum: ["platform", "app", "user"],
       required: true,
       index: true,
     },
@@ -68,6 +78,13 @@ const apiKeySchema = new Schema(
     applicationId: {
       type: Schema.Types.ObjectId,
       ref: "Application",
+      default: null,
+      index: true,
+    },
+    /** The dashboard account a "user" key acts as. Null for platform/app keys. */
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
       default: null,
       index: true,
     },
@@ -101,6 +118,8 @@ export type PublicApiKey = {
   applicationId: string | null;
   /** Public `fa_...` id of the pinned application, for display. */
   applicationPublicId: string | null;
+  /** The account a "user" key acts as; null for the other scopes. */
+  userId: string | null;
   expiresAt: string | null;
   revokedAt: string | null;
   lastUsedAt: string | null;
@@ -114,6 +133,7 @@ export function toPublicApiKey(key: {
   keyFingerprint: string;
   scope: ApiKeyScope;
   applicationId: { toString(): string } | null;
+  userId?: { toString(): string } | null;
   /** Present only when the caller joined the pinned application. */
   application?: { appId: string } | null;
   expiresAt: Date | null;
@@ -129,6 +149,7 @@ export function toPublicApiKey(key: {
     scope: key.scope,
     applicationId: key.applicationId ? key.applicationId.toString() : null,
     applicationPublicId: key.application?.appId ?? null,
+    userId: key.userId ? key.userId.toString() : null,
     expiresAt: key.expiresAt ? key.expiresAt.toISOString() : null,
     revokedAt: key.revokedAt ? key.revokedAt.toISOString() : null,
     lastUsedAt: key.lastUsedAt ? key.lastUsedAt.toISOString() : null,

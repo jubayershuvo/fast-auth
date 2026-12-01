@@ -43,7 +43,7 @@ const DOC_SECTIONS: ReadonlyArray<readonly [string, string]> = [
   ["concepts", "Core concepts"],
   ["public-api", "Public API"],
   ["api-keys", "API keys"],
-  ["dashboard-api", "Dashboard API"],
+  ["account-api", "Account API"],
   ["end-user-portal-api", "End-user portal"],
   ["operator-api", "Operator API"],
   ["errors", "Error codes"],
@@ -177,11 +177,11 @@ export default function DocsPage() {
               <div className="rounded-lg border border-line bg-surface-900 p-3.5">
                 <p className="text-[13px] font-medium text-ink">For backend teams</p>
                 <p className="mt-1 text-[13px] text-ink-muted">
-                  Use the{" "}
-                  <a href="#api-keys" className="text-brand-400 hover:text-brand-300">
-                    API keys
+                  Create a <strong>user API key</strong> in Settings and use the{" "}
+                  <a href="#account-api" className="text-brand-400 hover:text-brand-300">
+                    Account API
                   </a>{" "}
-                  to provision users programmatically from your own server.
+                  to manage your applications, resellers and users from your own server.
                 </p>
               </div>
             </div>
@@ -230,8 +230,8 @@ export default function DocsPage() {
                   <CodeBlock
                     lang="bash"
                     code={`curl -X POST {{BASE_URL}}/api/dashboard/applications/APP_ID/users \\
-  -H "Content-Type: application/json" -b cookies.txt \\
-  -d '{"username":"player123","password":"Secret123","maxDevices":2}'`}
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
+  -d '{"name":"Player One","username":"player123","password":"Secret123","maxDevices":2}'`}
                   />
                 </div>
               </li>
@@ -310,17 +310,19 @@ console.log("welcome back", data.username);`}
                     </td>
                   </tr>
                   <tr>
-                    <td className="table-cell">API key</td>
-                    <td className="table-cell font-mono text-[12px]">X-Api-Key: fak_…</td>
+                    <td className="table-cell">Operator-issued API key</td>
+                    <td className="table-cell font-mono text-[12px]">X-Api-Key: fak_… (platform / app)</td>
                     <td className="table-cell text-ink-muted">
-                      Your backend, provisioning scripts, CI
+                      Provisioning across customers, scripts, CI
                     </td>
                   </tr>
                   <tr>
                     <td className="table-cell">Customer</td>
-                    <td className="table-cell font-mono text-[12px]">fa_session cookie</td>
+                    <td className="table-cell font-mono text-[12px]">
+                      fa_session cookie, or a user key: X-Api-Key: fak_…
+                    </td>
                     <td className="table-cell text-ink-muted">
-                      The dashboard
+                      The dashboard, or your own website/server via the Account API
                     </td>
                   </tr>
                   <tr>
@@ -481,6 +483,11 @@ console.log("welcome back", data.username);`}
                 </table>
               </div>
               <p className="mt-3 text-[13px] text-ink-muted">
+                These are <strong>operator-issued</strong> keys for provisioning across customers. To manage your own
+                account from your website, use a <strong>user API key</strong> from Settings — see the{" "}
+                <a href="#account-api" className="text-brand-400 hover:text-brand-300">Account API</a>.
+              </p>
+              <p className="mt-3 text-[13px] text-ink-muted">
                 Keys are issued only by{" "}
                 <Code>npm run create-api-key</Code> and are shown{" "}
                 <strong>once</strong> — just the hash is stored. There is no HTTP
@@ -504,9 +511,60 @@ console.log("welcome back", data.username);`}
           </Section>
 
 
-          {/* ── Dashboard API ────────────────────────────────────────── */}
-          <Section id="dashboard-api" title={group("dashboard").label}>
+          {/* ── Account API ──────────────────────────────────────────── */}
+          <Section id="account-api" title={group("dashboard").label}>
             <p>{group("dashboard").blurb}</p>
+            <div className="mt-4 rounded-lg border border-line bg-surface-900 p-4">
+              <p className="text-[14px] font-medium text-ink">Get a key and make your first call</p>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-[13px] text-ink-muted">
+                <li>
+                  Sign in, open <strong>Settings → API keys</strong> and press <strong>New API key</strong>. Copy it
+                  immediately — it is shown once.
+                </li>
+                <li>
+                  Send it on every request as <Code>X-Api-Key: fak_…</Code> from your <strong>server</strong>.
+                </li>
+                <li>
+                  Check it with <Code>GET /api/dashboard/account</Code>, then list your applications with{" "}
+                  <Code>GET /api/dashboard/applications</Code>.
+                </li>
+              </ol>
+              <div className="mt-3 overflow-x-auto rounded-lg border border-line">
+                <table className="w-full min-w-[520px] text-left">
+                  <thead className="border-b border-line bg-surface-850">
+                    <tr>
+                      <th className="table-head">Your role in the application</th>
+                      <th className="table-head">What the key may do there</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    <tr>
+                      <td className="table-cell">Owner</td>
+                      <td className="table-cell text-ink-muted">
+                        Everything: edit, stop/start, rotate secret, delete, resellers, all users, devices, sessions, logs
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="table-cell">Reseller (invited)</td>
+                      <td className="table-cell text-ink-muted">
+                        Read the application, create users, and manage only the users you created
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="table-cell">Neither</td>
+                      <td className="table-cell text-ink-muted">
+                        <Code>404</Code> — the application looks like it does not exist
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-[13px] text-ink-muted">
+                A key never widens access. It cannot create or revoke keys, change your password or sign-in methods
+                (those need a browser session), and it is refused on <Code>/api/keys</Code> and{" "}
+                <Code>/api/admin</Code>. Keep it secret; if it leaks, revoke it in Settings and make a new one.
+              </p>
+            </div>
             <div className="mt-4">
               {dashboard.map((endpoint) => (
                 <EndpointCard key={endpoint.id} endpoint={endpoint} />
@@ -610,6 +668,7 @@ console.log("welcome back", data.username);`}
                     ["End-user login", "per appId + ip + username", "10 / 5 min"],
                     ["Customer login & signup", "per ip", "10 / 10 min"],
                     ["Operator login", "per ip + identifier", "5 / 15 min"],
+                    ["Invalid API keys", "per ip, failed lookups only", "60 / 5 min"],
                   ].map(([scope, key, value]) => (
                     <tr key={scope}>
                       <td className="table-cell text-[13px]">{scope}</td>

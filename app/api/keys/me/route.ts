@@ -27,6 +27,8 @@ export async function GET(request: Request): Promise<NextResponse> {
         // echoed: the response is often logged, and the ObjectId is the value
         // every path parameter on this API actually takes.
         applicationId: key.applicationId,
+        // The account a "user" key acts as; null for platform/app keys.
+        userId: key.userId,
         header: API_KEY_HEADER,
       },
     });

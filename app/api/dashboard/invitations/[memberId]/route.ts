@@ -1,5 +1,5 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
-import { requireActor } from "@/lib/access";
+import { requireSessionActor } from "@/lib/access";
 import { respondToInvitation } from "@/lib/resellers";
 import { respondInvitationSchema } from "@/lib/validation";
 
@@ -15,7 +15,7 @@ export async function POST(
   ctx: RouteContext<"/api/dashboard/invitations/[memberId]">,
 ): Promise<Response> {
   try {
-    const actor = await requireActor();
+    const actor = await requireSessionActor();
     const { memberId } = await ctx.params;
     const { accept } = respondInvitationSchema.parse(await readJsonBody<unknown>(request));
     const result = await respondToInvitation({ userId: actor.id, memberId, accept });

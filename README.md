@@ -54,7 +54,7 @@ See [`.env.example`](.env.example) for the full, commented list. The essentials:
 | `APP_SESSION_TTL_DAYS` | no | `30` |
 | `APP_SESSION_MAX_LIFETIME_DAYS` | no | `90` — ceiling for renewed end-user sessions |
 | `MAX_SESSIONS_PER_USER` | no | `20` |
-| `LOGIN_RATE_LIMIT_*`, `DASHBOARD_LOGIN_RATE_LIMIT_*`, `ADMIN_LOGIN_RATE_LIMIT_*`, `API_KEY_RATE_LIMIT_*` | no | `…_MAX` and `…_WINDOW_SECONDS` pairs |
+| `LOGIN_RATE_LIMIT_*`, `DASHBOARD_LOGIN_RATE_LIMIT_*`, `ADMIN_LOGIN_RATE_LIMIT_*`, `API_KEY_RATE_LIMIT_*` | no | `…_MAX` and `…_WINDOW_SECONDS` pairs (API keys: failed attempts per IP) |
 | `SMTP_*`, `MAIL_FROM` | no | Email codes and invitations; without SMTP codes print to the server console |
 | `ADMIN_EMAILS` | no | Comma-separated operator allow-list for social sign-in |
 | `INVITE_TTL_DAYS` | no | `7` |
@@ -75,16 +75,38 @@ See [`.env.example`](.env.example) for the full, commented list. The essentials:
 > in the full repository; they were not part of the archive this refactor was
 > made from, so they were left untouched.
 
+## User API keys
+
+Account holders create keys in **Settings → API keys** (max 10 active, optional
+expiry, plaintext shown once, SHA-256 hash stored). A key acts *as the account*:
+`requireActor()` / `requireDashboardUser()` accept the session cookie first and
+fall back to `X-Api-Key` (`lib/user-api-keys.ts`), so every existing owner /
+reseller check applies unchanged and a key never widens access.
+
+- Reaches only `/api/dashboard/*`. `proxy.ts` lets a request carrying `X-Api-Key`
+  past the cookie gate for that prefix only; handlers still validate against MongoDB.
+- Manages applications and app-users only (owned + reseller). It cannot mint, list or
+  revoke keys, edit the profile, change the password or sign-in methods, or answer
+  invitations (`requireSessionActor()` — browser session only, `403 SESSION_REQUIRED`).
+- **No registration through the API.** `/api/auth/register`, `verify-email` and
+  `resend-verification` reject non-browser requests (`403 BROWSER_ONLY`,
+  `lib/browser-only.ts`), and `POST /api/keys/customers` was removed.
+- Refused on `/api/keys/*` and `/api/admin/*` (`API_KEY_SCOPE_DENIED`).
+- Rate limit: failed lookups per IP (`API_KEY_RATE_LIMIT_*`); valid keys are not throttled by it.
+
+See [docs/INTEGRATION.md](docs/INTEGRATION.md#manage-your-whole-account-from-your-website-user-api-keys).
+
 ## Architecture
 
-Four separate identity spaces, never mixed:
+Five credentials in four identity spaces, never mixed:
 
 | Realm | Model | Authenticates with | Sees |
 | --- | --- | --- | --- |
 | Dashboard account | `User` | httpOnly `fa_session` cookie (social sign-in, or email + password if the operator leaves it on) | Applications they own, or share as a reseller |
 | End user (buyer) | `AppUser` | `Authorization: Bearer <token>` (API) or `fa_app_session` cookie (portal) | Their own licence |
 | Operator | `AdminUser` | `fa_admin_session` cookie | Every tenant |
-| Backend automation | `ApiKey` | `X-Api-Key: fak_…` | One application, or all (platform key) |
+| Your website / server | `ApiKey` (scope `user`) | `X-Api-Key: fak_…` on `/api/dashboard/*` | Exactly what the account behind the key can see and do |
+| Operator automation | `ApiKey` (scope `platform` / `app`) | `X-Api-Key: fak_…` on `/api/keys/*` | All applications, or one |
 
 ```
 User (owner) ─1:N─> Application ─1:N─> AppUser ─1:N─> Device
@@ -161,8 +183,8 @@ app/
   docs/              live API reference + openapi.json
   api/
     v1/auth/         public end-user API (bearer)
-    keys/            backend API (X-Api-Key)
-    dashboard/       cookie-session management API
+    keys/            operator-issued key API (X-Api-Key, platform/app scope)
+    dashboard/       Account API: cookie session OR a user API key
     portal/          buyer-portal API
     auth/ admin/     dashboard sign-in, OAuth, operator API
 models/              Mongoose schemas

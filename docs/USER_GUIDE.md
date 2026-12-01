@@ -13,6 +13,7 @@ code that talks to it, read [API.md](API.md) and [INTEGRATION.md](INTEGRATION.md
 - [6. Resellers](#6-resellers)
 - [7. What your customers see: the buyer portal](#7-what-your-customers-see-the-buyer-portal)
 - [8. Settings and your account](#8-settings-and-your-account)
+  - [API keys: connect your own website](#api-keys-connect-your-own-website)
 - [9. For platform operators](#9-for-platform-operators)
 - [10. Troubleshooting](#10-troubleshooting)
 - [11. Glossary](#11-glossary)
@@ -168,6 +169,7 @@ Signing in to the portal does not use a device seat.
 **Settings** lets you:
 
 - edit your **name** and the **contact links** customers see when they need help;
+- create and revoke **API keys** (below);
 - see how you **sign in** and your **active sessions**;
 - change your password (email accounts only).
 
@@ -175,6 +177,33 @@ Forgot your password? Use **Forgot password** on the sign-in page. A 6-digit
 code is emailed to you; entering it lets you choose a new password and signs
 out your other sessions. If you registered with a social provider and never set
 a password, use **Set password** to add one.
+
+### API keys: connect your own website
+
+An **API key** lets your own website or server manage your **applications and their
+users** — create applications, add and extend users, ban them, invite resellers —
+without anyone clicking. It works for the applications you own and the ones you resell. For example: a customer pays on your shop, your site calls the
+API, and their licence is created automatically.
+
+**Create one:** **Settings → API keys → New API key.** Give it a name (for example
+“my-website”), choose an expiry or *Never expires*, then **Create key**. The key
+appears **once** in a dialog titled **“Save your API key now”** — copy it into your
+server's secrets. You can hold up to 10 active keys.
+
+**What it can do:** exactly what you can do. In applications you **own** it has full
+control; in applications you **resell** it can only create users and manage the
+users you created. It can *not* register accounts, edit your profile, create or
+revoke keys, change your password or sign-in method, or accept invitations —
+those always happen here on the website.
+
+**Stay safe:**
+
+- Keep the key on a **server**. Never paste it into website JavaScript, an app or a game — anyone could copy it.
+- Use one key per website or service, so you can revoke one without breaking the rest.
+- Lost it, or think it leaked? **Revoke** it in the same list — it stops working immediately — and create a new one.
+- The list shows when each key was last used; revoke any you do not recognise.
+
+Developers: see [INTEGRATION.md](INTEGRATION.md) for code and [API.md](API.md) for every endpoint.
 
 ## 9. For platform operators
 
@@ -203,6 +232,8 @@ dashboards.
 | Customer: *Too many sessions* | They hold 20 live sessions; **Revoke sessions**. |
 | Customer: *Too many attempts* | Rate limit; wait about 5 minutes. |
 | Everyone is refused with “suspended” | The application is stopped — **Start application**. |
+| API call returns `INVALID_API_KEY` | The key is wrong, expired or revoked. Create a new one in **Settings → API keys**. |
+| API call returns `404` for an application you can see | A reseller key cannot reach owner-only things; use the owner's key. |
 | “Invalid app secret” | The secret in your software is old; rotate and update, or paste the current one. |
 | No sign-in code email | Ask for a new code; check spam; confirm SMTP in **/admin → Sign-in & email**. |
 | Reseller cannot accept invitation | Sign in with the *same email* the invite was sent to, using a provider other than Facebook. |
@@ -212,6 +243,7 @@ dashboards.
 
 - **Application ID** — public identifier, looks like `fa_AbCdEfGhIjKlMnOp`.
 - **Application secret** — private value starting with `fas_`; optional second factor in the API.
-- **API key** — `fak_…` credential for your *backend* to manage users automatically (see API.md and INTEGRATION.md). Keys are issued by whoever runs the server with `npm run create-api-key`, not from the dashboard.
+- **API key** — `fak_…` credential that lets your own website or server act as your account (see [API keys](#api-keys-connect-your-own-website)). Created in Settings, shown once.
+- **Operator-issued key** — a separate platform- or application-scoped key made by the server operator with `npm run create-api-key`; most customers never need one.
 - **Session token** — what your software receives after a successful sign-in.
 - **HWID / device id** — a stable identifier your software generates per installation.

@@ -6,6 +6,7 @@ import { Types } from "mongoose";
 import { ApiError } from "@/lib/errors";
 import { connectToDatabase } from "@/lib/mongodb";
 import { getSessionUser, type DashboardSessionUser } from "@/lib/session";
+import { getApiKeyUser } from "@/lib/user-api-keys";
 import { getAdminIdentity, type AdminIdentity } from "@/lib/admin-session";
 import { AppUserModel } from "@/models/AppUser";
 import { ApplicationModel, type ApplicationStatus } from "@/models/Application";
@@ -63,9 +64,10 @@ export type OwnedApplication = {
  * error bubble into the standard envelope.
  */
 export async function requireDashboardUser(): Promise<DashboardSessionUser> {
-  const user = await getSessionUser();
+  // A browser session, or the account's own USER API key — see lib/user-api-keys.ts.
+  const user = (await getSessionUser()) ?? (await getApiKeyUser());
   if (!user) {
-    throw ApiError.unauthorized("You must be signed in to view this page.");
+    throw ApiError.unauthorized("You must be signed in, or send a valid user API key in X-Api-Key.");
   }
   return user;
 }

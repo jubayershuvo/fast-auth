@@ -1,139 +1,17 @@
 import type { EndpointDoc } from "./types";
 
 /**
- * The DASHBOARD API — customer-facing, authenticated with the httpOnly
- * `fa_session` cookie. These are the same endpoints the FastAuth dashboard UI
- * calls, so you can script them from your own backend.
+ * The ACCOUNT API — the same endpoints the FastAuth dashboard UI calls. Each
+ * `/api/dashboard/*` route accepts either the httpOnly `fa_session` cookie or a
+ * USER API key in `X-Api-Key`, so you can script them from your own backend.
+ * (`/api/auth/*` stays browser-only.)
  *
- * Tenancy: every `{appId}` is resolved against the OWNER IN THE SESSION, never
- * a client-supplied owner. A valid id belonging to another account returns
- * `404`, never someone else's data.
+ * Tenancy: every `{appId}` is resolved against the ACCOUNT behind the cookie or
+ * key, never a client-supplied owner. A valid id belonging to another account
+ * returns `404`, never someone else's data.
  */
 export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
   // ── Account ────────────────────────────────────────────────────────────
-  {
-    id: "dash-register",
-    method: "POST",
-    path: "/api/auth/register",
-    group: "dashboard",
-    title: "Create a dashboard account",
-    summary: "Register a customer account and email them a 6-digit verification code.",
-    auth: "none",
-    successStatus: 201,
-    notes: [
-      "**No session is issued.** The account is created UNVERIFIED and cannot be used until the code is entered via `POST /api/auth/verify-email`. This is what stops somebody registering with an address they do not own and then receiving password-reset mail for a victim account.",
-      "The password IS hashed and stored at this point, so the account is never locked out if the email fails to send — the user can simply request another code.",
-      "The code is returned by neither this call nor any other. The only copy goes to the inbox.",
-      "The dashboard UI handles both steps for you; this is the raw API for scripted signup.",
-    ],
-    params: [
-      { name: "name", in: "body", type: "string", required: true, description: "Display name, 1–80 chars. Spaces, punctuation and non-Latin scripts are allowed.", example: "Ada Lovelace" },
-      { name: "email", in: "body", type: "string", required: true, description: "Unique, lowercased. The verification code is sent here.", example: "you@company.com" },
-      { name: "username", in: "body", type: "string", required: true, description: "3–32 chars, unique platform-wide.", example: "acme" },
-      {
-        name: "password",
-        in: "body",
-        type: "string",
-        required: true,
-        description: "8+ chars with upper case, lower case and a number.",
-        example: "Owner123",
-      },
-    ],
-    requestExample: {
-      lang: "bash",
-      code: `curl -X POST {{BASE_URL}}/api/auth/register \\
-  -H "Content-Type: application/json" \\
-  -d '{"name":"Ada Lovelace","email":"you@company.com","username":"acme","password":"Owner123"}'`,
-    },
-    responseExample: {
-      lang: "json",
-      code: `{
-  "success": true,
-  "data": {
-    "user": { "id": "6abc…", "email": "you@company.com", "username": "acme",
-              "authSource": "self", "emailVerified": false, "hasPassword": true },
-    "verificationRequired": true
-  }
-}`,
-    },
-    errors: [
-      { status: 400, code: "VALIDATION_ERROR", when: "Weak password or malformed field." },
-      { status: 409, code: "EMAIL_TAKEN", when: "Email already registered." },
-      { status: 409, code: "USERNAME_TAKEN", when: "Username already taken." },
-      { status: 429, code: "RATE_LIMITED", when: "Too many signup attempts from this IP." },
-      { status: 503, code: "EMAIL_DELIVERY_FAILED", when: "The code could not be sent. Retry." },
-    ],
-  },
-  {
-    id: "dash-verify-email",
-    method: "POST",
-    path: "/api/auth/verify-email",
-    group: "dashboard",
-    title: "Verify an email address",
-    summary: "Confirm the emailed 6-digit code, then sign in.",
-    auth: "none",
-    notes: [
-      "Verifying and signing in are ONE call on purpose. Splitting them would let an attacker who intercepted the code verify the account and then sit waiting for the real owner to type a password.",
-      "The code is single-use and expires in `EMAIL_CODE_TTL_MINUTES` (15 by default). Requesting a new one invalidates the previous.",
-      "Already-verified accounts succeed idempotently, so re-entering a code after a resend is not an error.",
-    ],
-    params: [
-      { name: "email", in: "body", type: "string", required: true, description: "The address the code was sent to.", example: "you@company.com" },
-      { name: "code", in: "body", type: "string", required: true, description: "The 6-digit code from the email.", example: "481902" },
-    ],
-    requestExample: {
-      lang: "bash",
-      code: `curl -X POST {{BASE_URL}}/api/auth/verify-email \\
-  -H "Content-Type: application/json" -c cookies.txt \\
-  -d '{"email":"you@company.com","code":"481902"}'`,
-    },
-    responseExample: {
-      lang: "json",
-      code: `{
-  "success": true,
-  "data": { "user": { "id": "6abc…", "email": "you@company.com",
-                       "emailVerified": true, "hasPassword": true } }
-}`,
-    },
-    errors: [
-      { status: 400, code: "INVALID_VERIFICATION_CODE", when: "Wrong code, or none was ever issued." },
-      { status: 400, code: "VERIFICATION_CODE_EXPIRED", when: "The code was correct but has timed out." },
-      { status: 429, code: "TOO_MANY_CODE_ATTEMPTS", when: "Too many wrong codes; the code was destroyed." },
-    ],
-  },
-  {
-    id: "dash-resend-verification",
-    method: "POST",
-    path: "/api/auth/resend-verification",
-    group: "dashboard",
-    title: "Resend the verification code",
-    summary: "Email a fresh 6-digit code to an unverified account.",
-    auth: "none",
-    notes: [
-      "The response is IDENTICAL for an unknown address and an already-verified one, so this cannot be used to discover who is registered.",
-      "Rate limited per address, not per IP, so a shared office IP cannot lock out one person.",
-    ],
-    params: [
-      { name: "email", in: "body", type: "string", required: true, description: "The address awaiting verification.", example: "you@company.com" },
-    ],
-    requestExample: {
-      lang: "bash",
-      code: `curl -X POST {{BASE_URL}}/api/auth/resend-verification \\
-  -H "Content-Type: application/json" \\
-  -d '{"email":"you@company.com"}'`,
-    },
-    responseExample: {
-      lang: "json",
-      code: `{ "success": true, "data": {
-  "sent": true,
-  "message": "If that address is awaiting verification, a new code is on its way."
-} }`,
-    },
-    errors: [
-      { status: 429, code: "RATE_LIMITED", when: "Too many codes requested for this address." },
-      { status: 503, code: "EMAIL_DELIVERY_FAILED", when: "The code could not be sent." },
-    ],
-  },
   {
     id: "dash-request-password",
     method: "POST",
@@ -143,7 +21,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     summary: "Email a code to an account that has no password, so one can be claimed.",
     auth: "none",
     notes: [
-      "This is the path for an account created by an operator (`POST /api/keys/customers`) or through social sign-in. Both exist in the same `users` collection with `passwordHash: null`.",
+      "This is the path for an account created through social sign-in, which has no password until one is claimed.",
       "Only accounts with NO password qualify. A request for an account that already has one is a password-RESET attempt, and treating it as a setup would let anyone who knows an address overwrite a working credential by \"claiming\" it. Such a request is silently ignored.",
       "The response is identical for an unknown address, an address that already has a password, and a real one.",
     ],
@@ -427,9 +305,9 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     path: "/api/dashboard/applications",
     group: "dashboard",
     title: "List applications",
-    summary: "Every application owned by the signed-in account.",
-    auth: "cookie",
-    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications -b cookies.txt` },
+    summary: "The applications you own, plus the ones other owners invited you to resell (`shared`).",
+    auth: "cookie-or-user-key",
+    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{
@@ -452,7 +330,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Create an application",
     summary: "Create an application and receive its `appId` and `appSecret` once.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     successStatus: 201,
     notes: [
       "The `appSecret` is returned EXACTLY ONCE — only a SHA-256 hash is stored and it cannot be recovered.",
@@ -465,7 +343,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X POST {{BASE_URL}}/api/dashboard/applications \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{"name":"MyGame","description":"Our shooter"}'`,
     },
     responseExample: {
@@ -487,12 +365,12 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     path: "/api/dashboard/applications/{appId}",
     group: "dashboard",
     title: "Get an application",
-    summary: "Fetch one application you own.",
-    auth: "cookie",
+    summary: "Fetch one application you own or resell.",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId from the URL (NOT the public `fa_…` id).", example: "6abc…" },
     ],
-    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc… -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc… -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{ "success": true, "data": { "application": { "id": "6abc…", "name": "MyGame", "appId": "fa_XXXXXXXXXXXXXXXX" } } }`,
@@ -509,7 +387,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Rename / describe",
     summary: "Update the name and/or description.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: ["Only the fields you send change. `ownerId` cannot be set — mass-assignment is rejected."],
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
@@ -519,7 +397,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X PATCH {{BASE_URL}}/api/dashboard/applications/6abc… \\
-  -H "Content-Type: application/json" -b cookies.txt -d '{"name":"MyGame v2"}'`,
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" -d '{"name":"MyGame v2"}'`,
     },
     responseExample: {
       lang: "json",
@@ -536,10 +414,10 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Rotate the app secret",
     summary: "Issue a new application secret and return it once.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: ["The previous secret stops working IMMEDIATELY; clients still sending it get `INVALID_APP_SECRET`."],
     params: [{ name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." }],
-    requestExample: { lang: "bash", code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/rotate-secret -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/rotate-secret -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{ "success": true, "data": { "application": { "appId": "fa_XXXXXXXXXXXXXXXX", "appSecret": "fas_…" } } }`,
@@ -553,10 +431,10 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Delete an application",
     summary: "Permanently delete the application, its users, devices, sessions and logs.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: ["Cascades and cannot be undone. Runs in a transaction where the deployment supports one."],
     params: [{ name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." }],
-    requestExample: { lang: "bash", code: `curl -X DELETE {{BASE_URL}}/api/dashboard/applications/6abc… -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl -X DELETE {{BASE_URL}}/api/dashboard/applications/6abc… -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "deleted": true } }` },
     errors: [{ status: 404, code: "NOT_FOUND", when: "Not yours, or does not exist." }],
   },
@@ -568,7 +446,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "List application users",
     summary: "Paginated end users belonging to one application.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "page", in: "query", type: "number", required: false, description: "1-based page, default 1." },
@@ -578,7 +456,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     ],
     requestExample: {
       lang: "bash",
-      code: `curl "{{BASE_URL}}/api/dashboard/applications/6abc…/users?status=banned" -b cookies.txt`,
+      code: `curl "{{BASE_URL}}/api/dashboard/applications/6abc…/users?status=banned" -H "X-Api-Key: $FASTAUTH_USER_KEY"`,
     },
     responseExample: {
       lang: "json",
@@ -605,7 +483,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Create an application user",
     summary: "Issue credentials to an end user.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     successStatus: 201,
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
@@ -626,7 +504,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{"name":"Peter Player","username":"player123","password":"Secret123","maxDevices":2,
        "expiresAt":"2026-10-30T00:00:00.000Z"}'`,
     },
@@ -649,12 +527,12 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Get an application user",
     summary: "Fetch one end user you own.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
     ],
-    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd… -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd… -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{ "success": true, "data": { "user": { "id": "6abd…", "username": "player123", "maxDevices": 2 } } }`,
@@ -668,7 +546,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Update an application user",
     summary: "Change the display name, notes, device limit, expiry, or reset the password.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       "Sending `password` revokes every live session for that user immediately. Prefer `POST .../reset-password` where you want the server to generate it for you.",
       "The username is NOT editable — it is the credential the client authenticates with, and changing it would strand every deployed client.",
@@ -685,7 +563,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X PATCH {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd… \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{"name":"Peter Player","maxDevices":3,"notes":"VIP"}'`,
     },
     responseExample: {
@@ -701,12 +579,12 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Delete an application user",
     summary: "Remove the user, their devices and sessions. Audit logs are retained.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
     ],
-    requestExample: { lang: "bash", code: `curl -X DELETE {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd… -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl -X DELETE {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd… -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "deleted": true } }` },
     errors: [{ status: 404, code: "NOT_FOUND", when: "Not yours, or does not exist." }],
   },
@@ -717,7 +595,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Ban a user",
     summary: "Block sign-in and optionally revoke every live session.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: ["`revokeSessions` defaults to true — a ban that left sessions alive would be trivially bypassed."],
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
@@ -728,7 +606,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/ban \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{"reason":"Chargeback fraud","revokeSessions":true}'`,
     },
     responseExample: {
@@ -744,7 +622,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Unban a user",
     summary: "Lift a ban. The body is optional.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
@@ -753,7 +631,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/unban \\
-  -H "Content-Type: application/json" -b cookies.txt -d '{}'`,
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" -d '{}'`,
     },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "user": { "isBanned": false, "banReason": null } } }` },
     errors: [{ status: 404, code: "NOT_FOUND", when: "Not yours, or does not exist." }],
@@ -767,7 +645,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Extend an expiry",
     summary: "Add days to a licence, from now or from the previous expiry.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       '`from: "previous"` continues from the current expiry — this restores an expired licence for its FULL remaining term, not just the days that already elapsed.',
     ],
@@ -780,7 +658,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/extend \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{"days":30,"from":"previous"}'`,
     },
     responseExample: {
@@ -796,14 +674,14 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Reset devices",
     summary: "Free every device seat and revoke the sessions bound to them.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
     ],
     requestExample: {
       lang: "bash",
-      code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/reset-devices -b cookies.txt`,
+      code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/reset-devices -H "X-Api-Key: $FASTAUTH_USER_KEY"`,
     },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "devicesRemoved": 2 } }` },
     errors: [{ status: 404, code: "NOT_FOUND", when: "Not yours, or does not exist." }],
@@ -815,14 +693,14 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Revoke all sessions",
     summary: "Sign the user out everywhere without touching their devices.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "path", type: "string", required: true, description: "User ObjectId." },
     ],
     requestExample: {
       lang: "bash",
-      code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/revoke-sessions -b cookies.txt`,
+      code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6abd…/revoke-sessions -H "X-Api-Key: $FASTAUTH_USER_KEY"`,
     },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "revoked": 3 } }` },
     errors: [{ status: 404, code: "NOT_FOUND", when: "Not yours, or does not exist." }],
@@ -837,7 +715,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "List devices",
     summary: "Devices registered by this application's end users, with the owning user on each row.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       "Every row carries `userId` and `username`, so a cross-user list still says *whose* seat each device is consuming.",
       "`search` matches the device id, name, platform and last IP.",
@@ -849,7 +727,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
       { name: "page", in: "query", type: "number", required: false, description: "1-based page." },
       { name: "limit", in: "query", type: "number", required: false, description: "1–100." },
     ],
-    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/devices -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/devices -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{
@@ -872,7 +750,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Remove a device",
     summary: "Free one device seat and stop that device authenticating.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       "Sessions bound to the device are revoked as part of the delete, so the device stops authenticating immediately instead of keeping a session until it expires.",
       "The end user is **not** banned and their other devices keep working. If the removed device logs in again it is re-registered and consumes a seat again — this frees a seat, it does not blacklist the machine.",
@@ -884,7 +762,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     ],
     requestExample: {
       lang: "bash",
-      code: `curl -X DELETE {{BASE_URL}}/api/dashboard/applications/6abc…/devices/6abf… -b cookies.txt`,
+      code: `curl -X DELETE {{BASE_URL}}/api/dashboard/applications/6abc…/devices/6abf… -H "X-Api-Key: $FASTAUTH_USER_KEY"`,
     },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "deleted": true } }` },
     errors: [
@@ -899,12 +777,12 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "List sessions",
     summary: "Every session issued to this application's end users.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
       { name: "userId", in: "query", type: "string", required: false, description: "Filter to one user." },
     ],
-    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/sessions -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/sessions -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{
@@ -926,7 +804,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Read the audit log",
     summary: "Authentication events, newest first.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: ["Records identifiers and outcomes only — never passwords, tokens or secrets."],
     params: [
       { name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." },
@@ -936,7 +814,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     ],
     requestExample: {
       lang: "bash",
-      code: `curl "{{BASE_URL}}/api/dashboard/applications/6abc…/logs?action=LOGIN_FAILED" -b cookies.txt`,
+      code: `curl "{{BASE_URL}}/api/dashboard/applications/6abc…/logs?action=LOGIN_FAILED" -H "X-Api-Key: $FASTAUTH_USER_KEY"`,
     },
     responseExample: {
       lang: "json",
@@ -959,9 +837,9 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Application statistics",
     summary: "User, device and session counters for one application.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     params: [{ name: "appId", in: "path", type: "string", required: true, description: "Application ObjectId." }],
-    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/stats -b cookies.txt` },
+    requestExample: { lang: "bash", code: `curl {{BASE_URL}}/api/dashboard/applications/6abc…/stats -H "X-Api-Key: $FASTAUTH_USER_KEY"` },
     responseExample: {
       lang: "json",
       code: `{
@@ -1006,7 +884,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Start or stop an application",
     summary: "Switch the whole application between accepting and refusing authentication.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       "While `suspended`, every `/api/v1` authentication call is refused with `503 APP_SUSPENDED` — **new logins and already-issued sessions alike**. Gating only login would leave every signed-in player still being served.",
       "503 rather than 401 on purpose: a client that reads 401 as \"bad token\" will discard a perfectly good session and lock its own player out of your product. Retry-later is the correct interpretation.",
@@ -1020,7 +898,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X PATCH {{BASE_URL}}/api/dashboard/applications/6abc…/status \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{ "status": "suspended" }'`,
     },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "application": { "id": "6abc…", "status": "suspended" } } }` },
@@ -1036,7 +914,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Edit a device",
     summary: "Change a registered device's display name and/or its device id.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       "`deviceName` is cosmetic. **`deviceId` is not**: the client identifies itself by that value at login, so after a change a client still sending the old id registers as a NEW device and consumes another seat from that user's allowance. Current sessions are unaffected.",
       "Returns `409 DUPLICATE` if the new `deviceId` already belongs to another device of the **same** user — two rows sharing an identifier would collapse into one on the next login.",
@@ -1051,7 +929,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X PATCH {{BASE_URL}}/api/dashboard/applications/6abc…/devices/6def… \\
-  -H "Content-Type: application/json" -b cookies.txt \\
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" \\
   -d '{ "deviceName": "Work laptop", "deviceId": "device-8f2a91c4" }'`,
     },
     responseExample: { lang: "json", code: `{ "success": true, "data": { "device": { "id": "6def…", "deviceId": "device-8f2a91c4", "deviceName": "Work laptop", "userId": "6abc…", "username": "player123" } } }` },
@@ -1068,7 +946,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     group: "dashboard",
     title: "Reset a user's password",
     summary: "Generate a new password server-side and return it once.",
-    auth: "cookie",
+    auth: "cookie-or-user-key",
     notes: [
       "The plaintext is generated on the server and returned **exactly once** — it is hashed immediately and is not recoverable afterwards. Store it in your support system and hand it to the user directly.",
       "All of that user's live sessions are revoked in the same call, so a stolen session does not outlive the reset.",
@@ -1081,7 +959,7 @@ export const DASHBOARD_ENDPOINTS: EndpointDoc[] = [
     requestExample: {
       lang: "bash",
       code: `curl -X POST {{BASE_URL}}/api/dashboard/applications/6abc…/users/6def…/reset-password \\
-  -H "Content-Type: application/json" -b cookies.txt -d '{}'`,
+  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_USER_KEY" -d '{}'`,
     },
     responseExample: {
       lang: "json",

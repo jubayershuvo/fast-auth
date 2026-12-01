@@ -5,10 +5,12 @@ import { PageHeader } from "@/components/ui";
 import { Detail } from "@/components/ui/detail";
 import { ProfileForm } from "@/components/dashboard/profile-form";
 import { ChangePasswordForm } from "@/components/dashboard/change-password-form";
+import { ApiKeyManager } from "@/components/dashboard/api-key-manager";
 import { KeyRound } from "lucide-react";
 import { requireDashboardUserPage } from "@/lib/authorization";
 import { listActiveSessions } from "@/lib/session";
 import { listLinkedAccounts } from "@/lib/oauth-user";
+import { listUserApiKeys, MAX_USER_API_KEYS } from "@/lib/user-api-keys";
 import { connectToDatabase } from "@/lib/mongodb";
 import { formatDateTime } from "@/lib/cn";
 import { UserModel, toUserContact } from "@/models/User";
@@ -19,10 +21,11 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   const user = await requireDashboardUserPage();
   await connectToDatabase();
-  const [sessions, record, linked] = await Promise.all([
+  const [sessions, record, linked, apiKeys] = await Promise.all([
     listActiveSessions(user.id),
     UserModel.findById(user.id).select("contact contactLinks").lean(),
     listLinkedAccounts(user.id, "customer"),
+    listUserApiKeys(user.id),
   ]);
 
   return (
@@ -58,6 +61,8 @@ export default async function SettingsPage() {
           <ChangePasswordForm />
         </div>
       </section>
+
+      <ApiKeyManager keys={apiKeys} limit={MAX_USER_API_KEYS} />
 
       <section className="card overflow-hidden">
         <header className="flex items-center gap-2 border-b border-line px-5 py-3.5">

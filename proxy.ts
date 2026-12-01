@@ -184,6 +184,10 @@ function isAdminEntryPoint(pathname: string): boolean {
   return /^\/api\/admin\/oauth\/[a-z]+\/(start|callback)$/.test(pathname);
 }
 
+function isDashboardApi(pathname: string): boolean {
+  return pathname === "/api/dashboard" || pathname.startsWith("/api/dashboard/");
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -262,6 +266,16 @@ export function proxy(request: NextRequest) {
 
   const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
   if (hasSession) return NextResponse.next();
+
+  // Account API with a USER API key. A server calling /api/dashboard/* holds no
+  // cookie, so the optimistic cookie test above would reject it. Presence of the
+  // header is enough to pass THIS gate only — every handler validates the key
+  // against MongoDB (lib/user-api-keys.ts) and applies the same owner / reseller
+  // checks as a browser session. Deliberately limited to /api/dashboard: the
+  // other cookie-only APIs (/api/auth/*) must keep refusing keys.
+  if (isDashboardApi(pathname) && request.headers.has("x-api-key")) {
+    return NextResponse.next();
+  }
 
   if (pathname.startsWith("/api/")) {
     // Dashboard APIs answer with JSON, never a redirect.

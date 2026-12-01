@@ -11,7 +11,7 @@ backend. The full endpoint list is in [API.md](API.md); an OpenAPI 3.1 file is i
 | **Base URL** | Your deployment, e.g. `https://auth.example.com` | no |
 | **Application ID** `fa_…` | Dashboard → application → Overview | no (safe in client code) |
 | **Application secret** `fas_…` | Shown once when the application is created or rotated | **yes** |
-| **API key** `fak_…` | Issued by the server operator (`npm run create-api-key`) | **yes** — backend only |
+| **User API key** `fak_…` | Settings → API keys in the dashboard | **yes** — server only |
 
 ## The login flow
 
@@ -128,21 +128,142 @@ The complete table is at the end of [API.md](API.md#error-codes).
 - Always send `deviceId` to `validate` so a copied token fails on another machine.
 - Treat `success: false` as authoritative — failures are never `200`.
 
-## Managing users from your own backend (API keys)
+## Manage your whole account from your website (user API keys)
 
-For automatic licence creation after a purchase, use the **API keys** group with
-`X-Api-Key: fak_…`. **Never ship an API key inside a client app.**
+A **user API key** lets your own server manage your **applications** and their
+**end users** — both the applications you own and the ones you resell — with exactly
+the permissions you have in the dashboard.
+
+> **Accounts are never registered through the API.** Signing up, editing your profile,
+> changing your password, accepting reseller invitations and creating or revoking API
+> keys all happen on the website (`403 BROWSER_ONLY` / `403 SESSION_REQUIRED` if tried
+> from a script). The API manages apps and app-users only.
+
+### 1. Create a key
+
+Sign in → **Settings → API keys → New API key**. Name it after where it is used,
+optionally set an expiry, and copy the key straight away: it is shown **once**.
+You can hold up to 10 active keys and revoke any of them instantly.
+
+> Keep the key on your **server** (environment variable or secrets manager).
+> Anyone who has it can act as you. Never put it in browser JavaScript, a mobile
+> app or a game client — those should use the end-user flow above.
+
+### 2. Make your first call
 
 ```bash
-curl -X POST "$BASE/api/keys/applications/$APP_OBJECT_ID/users" \
-  -H "Content-Type: application/json" -H "X-Api-Key: $FASTAUTH_API_KEY" \
-  -d '{"username":"player123","name":"Player One","password":"Secret123","maxDevices":2,"expiresAt":"lifetime"}'
+export BASE=https://auth.example.com
+export FASTAUTH_USER_KEY=fak_xxxxxxxx
+
+curl "$BASE/api/dashboard/account" -H "X-Api-Key: $FASTAUTH_USER_KEY"
 ```
 
-Other operations — ban, extend, reset password, reset devices, revoke sessions,
-list devices/sessions/logs, statistics — are listed under *API keys* in
-[API.md](API.md). Keys are rate limited (60 requests per 5 minutes by default,
-`API_KEY_RATE_LIMIT_*`).
+You get who the key acts as, your plan usage and how many applications you own and resell (read-only).
+`401 INVALID_API_KEY` means the key is wrong, expired or revoked.
+
+### 3. What a key can reach
+
+| Your role in the application | What the key may do there |
+| --- | --- |
+| **Owner** | Everything: edit, stop/start, rotate the secret, delete, manage resellers, all end users, devices, sessions, logs |
+| **Reseller** (invited by an owner) | Read the application, create end users, and manage **only the users you created** |
+| Neither | `404` — the application looks like it does not exist |
+
+It works on `/api/dashboard/*` only. It is refused on `/api/keys/*` and
+`/api/admin/*`, and it can **not** create or revoke keys, edit your profile, change
+your password or sign-in methods, or accept invitations (those need a signed-in
+browser: `403 SESSION_REQUIRED`).
+
+### 4. Typical workflow
+
+```text
+GET    /api/dashboard/applications                              list what you own and resell
+POST   /api/dashboard/applications                              create an application (returns appSecret once)
+POST   /api/dashboard/applications/{appId}/users                create an end user (a licence)
+POST   /api/dashboard/applications/{appId}/users/{userId}/extend      add time
+POST   /api/dashboard/applications/{appId}/users/{userId}/ban         block
+POST   /api/dashboard/applications/{appId}/users/{userId}/reset-devices
+GET    /api/dashboard/applications/{appId}/users?search=ada     find users
+```
+
+Note `{appId}` here is the application's **ObjectId** (the `id` field), not the
+public `fa_…` value.
+
+### JavaScript (Node 18+ / any server runtime)
+
+```ts
+const BASE = process.env.FASTAUTH_URL!;      // https://auth.example.com
+const KEY = process.env.FASTAUTH_USER_KEY!;  // fak_…  — server side only
+
+async function fa<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", "X-Api-Key": KEY, ...init.headers },
+  });
+  const body = await res.json();
+  if (!body.success) throw Object.assign(new Error(body.message), { code: body.error, status: res.status });
+  return body.data as T;
+}
+
+// Sell a 30-day licence after a payment webhook:
+const app = (await fa<{ applications: { id: string; name: string }[] }>("/api/dashboard/applications"))
+  .applications.find((a) => a.name === "MyGame")!;
+
+const user = await fa<{ id: string }>(`/api/dashboard/applications/${app.id}/users`, {
+  method: "POST",
+  body: JSON.stringify({
+    name: "Player One", username: "player123", password: "S3cret-pass",
+    maxDevices: 2, expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(),
+  }),
+});
+
+// Renewal later:
+await fa(`/api/dashboard/applications/${app.id}/users/${user.id}/extend`, {
+  method: "POST", body: JSON.stringify({ days: 30, from: "previous" }),
+});
+```
+
+### Python
+
+```python
+import os, requests
+
+BASE = os.environ["FASTAUTH_URL"]
+HEADERS = {"X-Api-Key": os.environ["FASTAUTH_USER_KEY"]}
+
+def fa(method, path, **kw):
+    r = requests.request(method, BASE + path, headers=HEADERS, timeout=15, **kw)
+    body = r.json()
+    if not body["success"]:
+        raise RuntimeError(f'{body["error"]}: {body["message"]}')
+    return body["data"]
+
+apps = fa("GET", "/api/dashboard/applications")
+print([a["name"] for a in apps["applications"]], "| resold:", [a["name"] for a in apps["shared"]])
+```
+
+Check the exact request fields (`extend`, `users`, filters, paging) in the
+[Account API](API.md#account-api) reference — the examples above show the shape,
+the reference is authoritative.
+
+### Errors specific to keys
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `INVALID_API_KEY` | 401 | Missing, unknown, expired or revoked key |
+| `NOT_FOUND` | 404 | Not your application/user, or it does not exist (also what a reseller gets for owner-only resources) |
+| `API_KEY_SCOPE_DENIED` | 403 | A user key used on `/api/keys/*` |
+| `SESSION_REQUIRED` | 403 | Key used on an action that needs a browser session |
+| `BROWSER_ONLY` | 403 | Tried to register an account from a script — sign-up is website-only |
+| `API_KEY_LIMIT_REACHED` | 403 | 10 active keys already (browser only) |
+| `APP_LIMIT_REACHED` | 403 | Your plan has no free application slot |
+| `RATE_LIMITED` | 429 | Too many *invalid* key attempts from one IP (60 per 5 minutes by default) |
+
+### Operator-issued keys (`/api/keys/*`)
+
+Separate from user keys: platform and app-scoped keys are minted on the server
+with `npm run create-api-key` and let a platform operator manage applications
+*across* customers (they cannot create accounts either). Most websites want a **user key** above instead.
 
 ## Regenerating these docs
 

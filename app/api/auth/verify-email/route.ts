@@ -1,3 +1,4 @@
+import { assertBrowserRequest } from "@/lib/browser-only";
 import { handleApiError, apiSuccess, readJsonBody } from "@/lib/api-response";
 import { verifyAccountEmail } from "@/lib/auth";
 import { verifyEmailSchema, type VerifyEmailInput } from "@/lib/validation";
@@ -13,6 +14,7 @@ import { verifyEmailSchema, type VerifyEmailInput } from "@/lib/validation";
  */
 export async function POST(request: Request): Promise<Response> {
   try {
+    assertBrowserRequest(request); // part of website sign-up; not an API
     const input: VerifyEmailInput = verifyEmailSchema.parse(
       await readJsonBody<unknown>(request),
     );

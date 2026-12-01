@@ -1,5 +1,5 @@
 import { apiSuccess, handleApiError, readJsonBody } from "@/lib/api-response";
-import { requireApplicationOwner } from "@/lib/authorization";
+import { requireApplicationOwner, requireDashboardUser } from "@/lib/authorization";
 import { inviteReseller, listMembers } from "@/lib/resellers";
 import { inviteResellerSchema } from "@/lib/validation";
 
@@ -27,13 +27,13 @@ export async function POST(request: Request, ctx: Context): Promise<Response> {
     const { appId } = await ctx.params;
     const application = await requireApplicationOwner(appId);
     const input = inviteResellerSchema.parse(await readJsonBody<unknown>(request));
-    const { getSessionUser } = await import("@/lib/session");
-    const owner = await getSessionUser();
+    // Browser session or user API key: both resolve to the owner here.
+    const owner = await requireDashboardUser();
     const result = await inviteReseller({
       applicationId: appId,
       ownerId: application.ownerId.toString(),
       email: input.email,
-      invitedBy: owner?.email ?? "owner",
+      invitedBy: owner.email,
       origin: new URL(request.url).origin,
     });
     return apiSuccess(result, 201);

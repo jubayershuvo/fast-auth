@@ -16,8 +16,12 @@ export type AuthKind =
   | "none"
   /** `Authorization: Bearer <sessionToken>` — the customer's end user. */
   | "bearer"
-  /** httpOnly `fa_session` cookie — the dashboard customer. */
+  /** httpOnly `fa_session` cookie — the dashboard customer. Browser only; an API key is refused. */
   | "cookie"
+  /**
+ * Either the `fa_session` cookie OR a USER API key (`X-Api-Key: fak_...`) that
+   * acts as the same account, with exactly the same permissions. */
+  | "cookie-or-user-key"
   /**
  * httpOnly `fa_admin_session` cookie — the platform operator. */
   | "admin-cookie"
@@ -90,15 +94,15 @@ export const GROUPS: GroupMeta[] = [
     id: "keys",
     label: "API keys",
     blurb:
-      "For your BACKEND. A machine credential in the X-Api-Key header — no cookie, no browser. A platform key manages every application; an app key manages one application's users and devices.",
+      "Operator-issued keys for provisioning ACROSS customers. A platform key manages every application; an app key manages one application's users and devices. To manage your OWN account from your website, use a user API key with the Account API instead.",
     anchor: "api-keys",
   },
   {
     id: "dashboard",
-    label: "Dashboard API",
+    label: "Account API",
     blurb:
-      "Called by the FastAuth dashboard. Manages your applications and their users from a browser session.",
-    anchor: "dashboard-api",
+      "Manage your APPLICATIONS and their END USERS from your own website or server with a user API key (X-Api-Key) — or from a browser session, as the dashboard does. Covers the applications you own and the ones you resell: users, devices, sessions, logs and resellers. A key can do exactly what the account can there: owners control everything in their applications; resellers see and manage only the end users they created. Accounts are never registered, edited or secured through the API — sign-up, profile, password, sign-in methods, invitations and API-key management are website-only.",
+    anchor: "account-api",
   },
   {
     id: "portal",
@@ -123,6 +127,9 @@ export const ERROR_CODES: Array<{ code: string; status: number; meaning: string 
   { code: "METHOD_NOT_ALLOWED", status: 405, meaning: "That HTTP method is not supported on this path." },
   { code: "PAYLOAD_TOO_LARGE", status: 413, meaning: "The request body exceeded the size limit." },
   { code: "UNAUTHORIZED", status: 401, meaning: "No session, or the session is missing/expired." },
+  { code: "API_KEY_LIMIT_REACHED", status: 403, meaning: "The account already holds the maximum number of active user API keys (10)." },
+  { code: "BROWSER_ONLY", status: 403, meaning: "Accounts can only be registered on the website, never through the API." },
+  { code: "SESSION_REQUIRED", status: 403, meaning: "The action is only allowed from a signed-in browser session, never with an API key." },
   { code: "INVALID_CREDENTIALS", status: 401, meaning: "Email/username or password is wrong." },
   { code: "SESSION_EXPIRED", status: 401, meaning: "The session token has passed its expiry." },
   { code: "SESSION_REVOKED", status: 401, meaning: "The session was revoked by the owner or by logout." },
@@ -136,7 +143,7 @@ export const ERROR_CODES: Array<{ code: string; status: number; meaning: string 
   { code: "EMAIL_DELIVERY_FAILED", status: 503, meaning: "The code could not be sent. Retry shortly." },
   { code: "AUTH_METHOD_DISABLED", status: 403, meaning: "The email+password sign-in method is switched off on this deployment." },
   { code: "INVALID_API_KEY", status: 401, meaning: "The `X-Api-Key` is missing, unknown, expired or revoked." },
-  { code: "API_KEY_SCOPE_DENIED", status: 403, meaning: "The key is valid but not scoped to this application." },
+  { code: "API_KEY_SCOPE_DENIED", status: 403, meaning: "A valid key used where its scope does not reach (a key on another application, or a user key on /api/keys)." },
   { code: "DEVICE_STILL_ACTIVE", status: 409, meaning: "A portal device cannot be removed yet — it was active too recently. Wait for the idle window to pass; this is a timing answer, not a permission one." },
   { code: "FORBIDDEN", status: 403, meaning: "Authenticated, but not allowed to do this." },
   { code: "ACCOUNT_BANNED", status: 403, meaning: "The application user is banned." },

@@ -1,5 +1,39 @@
 # Changelog
 
+## User API keys
+
+### Added
+- **User API keys** (`scope: "user"`): create in **Settings → API keys**, use as
+  `X-Api-Key` on `/api/dashboard/*` to manage the whole account from your own
+  website — profile, owned and reseller applications, end users, devices, sessions,
+  logs, resellers and invitations — with exactly the account's permissions.
+- `GET /api/dashboard/account` (read-only), `GET/POST /api/dashboard/api-keys`,
+  `DELETE /api/dashboard/api-keys/{keyId}`; reseller and invitation endpoints documented.
+- Error codes `API_KEY_LIMIT_REACHED`, `SESSION_REQUIRED` and `BROWSER_ONLY`.
+- Docs: Account API section in `/docs`, `docs/API.md`, `docs/openapi.json`
+  (`userKeyAuth`), `docs/INTEGRATION.md`, `docs/USER_GUIDE.md`.
+
+### Security notes
+- Key management and password change are **browser-session only**, so a leaked key
+  cannot mint a replacement or take over the account.
+- User keys are refused on `/api/keys/*` (previously an unpinned key would have been
+  treated like a platform key — `requireKeyedApplication` now rejects the `user` scope).
+- Creating user keys over HTTP intentionally departs from "operator keys are CLI-only":
+  that rule still holds for platform and app keys.
+
+### Changed
+- **Account API scope narrowed to apps + app-users** (owned and reseller). No profile
+  editing (`PATCH /api/dashboard/account` removed; `GET` stays as a read-only probe),
+  and reseller invitations are browser-only.
+- **No registration through the API:** sign-up endpoints return `403 BROWSER_ONLY` to
+  scripts and API clients; the operator endpoint `POST /api/keys/customers` and its
+  helper/schema were removed; registration endpoints are no longer documented.
+- API-key rate limiting now counts **failed** lookups only (as its comment always
+  intended); a busy valid integration no longer exhausts it.
+- `/api/auth/change-password` is explicitly session-only.
+- The reseller-invite route uses the key-aware guard instead of reading the cookie directly.
+- "Dashboard API" is now "Account API" (anchor `#account-api`).
+
 ## Documentation and cleanup release
 
 ### Added

@@ -7,7 +7,7 @@ import type { EndpointDoc } from "./types";
  * person who signs in at `/app/<appId>/login` to look after their own account — their
  * expiry date, their password, their devices. They are NOT for the customer's
  * backend, which uses the v1 API with a bearer token, and they are NOT for the
- * dashboard owner, who uses the Dashboard API.
+ * dashboard owner, who uses the Account API.
  *
  * Auth is the httpOnly `fa_app_session` cookie. Every route here except the
  * sign-in one scopes itself to the account in that session: there is no user-id
